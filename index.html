@@ -500,6 +500,7 @@
 
     let currentAgentStatus = '';
     let isCallActive = false;
+    let activeProfile = null;
     let lastProfile = null;
 
     function renderLeadCard() {
@@ -511,14 +512,17 @@
       const metaEl = document.getElementById('leadMeta');
       const lastEl = document.getElementById('leadLastNote');
 
-      if (!isCallActive) {
+      const isLoggedOut = currentAgentStatus.toLowerCase().includes('logged out');
+      const p = activeProfile;
+
+      if (isLoggedOut || !isCallActive || !p) {
         card.className = 'lead-card waiting';
         nameEl.textContent = '⏳ Waiting for next call…';
-        campEl.textContent = 'Idle';
+        campEl.textContent = 'Waiting';
         phoneEl.textContent = '';
         addrEl.textContent = '';
         metaEl.innerHTML = '';
-        if (lastProfile && (lastProfile.name || lastProfile.phone)) {
+        if (!isLoggedOut && lastProfile && (lastProfile.name || lastProfile.phone)) {
           lastEl.textContent = 'Last call: ' + [lastProfile.name, lastProfile.phone].filter(Boolean).join(' · ');
         } else {
           lastEl.textContent = '';
@@ -528,15 +532,6 @@
 
       card.className = 'lead-card on-call';
       lastEl.textContent = '';
-      const p = lastProfile;
-      if (!p) {
-        nameEl.textContent = '📞 Call in progress…';
-        campEl.textContent = 'ON CALL';
-        phoneEl.textContent = 'Loading contact info…';
-        addrEl.textContent = '';
-        metaEl.innerHTML = '';
-        return;
-      }
 
       nameEl.textContent = p.name || 'Unknown Contact';
       const campBadge = ['📞 LIVE', p.campaign, p.timeZone ? 'TZ ' + p.timeZone : ''].filter(Boolean).join(' · ');
@@ -562,6 +557,7 @@
     }
 
     function updateProfileUI(p) {
+      activeProfile = p || null;
       if (p) lastProfile = p;
       renderLeadCard();
     }
@@ -664,6 +660,7 @@
       }
 
       renderStatusStrip();
+      renderLeadCard();
     }
 
     function renderStatusStrip() {
