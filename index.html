@@ -23,14 +23,46 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       border-bottom: 1px solid #334155;
       position: sticky;
       top: 0;
       z-index: 10;
     }
     .title { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; flex-shrink: 0; }
     .dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .hdr-right { display: flex; align-items: center; gap: 6px; }
+    .hdr-status-pill {
+      display: none;
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: #334155;
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+    .hdr-status-pill.is-ready { background: rgba(22, 163, 74, 0.25); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.5); }
+    .hdr-status-pill.is-warn { background: rgba(217, 119, 6, 0.25); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.5); }
+    .hdr-status-pill.is-hold { background: rgba(220, 38, 38, 0.3); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.6); }
+
+    .stats-toggle-btn {
+      display: none;
+      background: #334155;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .stats-toggle-btn.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #fff;
+    }
     .room-btn {
       background: #334155;
       color: #e2e8f0;
@@ -105,7 +137,7 @@
     .lead-last-note {
       font-size: 11.5px;
       color: #64748b;
-      margin-top: 4px;
+      margin-top: 6px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -159,7 +191,7 @@
       border-radius: 6px;
     }
 
-    /* Shift Report Stats Card (All 6 columns in 3x2 grid) */
+    /* Shift Report Stats Card */
     .stats-card {
       margin: 6px 14px 2px;
       padding: 10px 12px;
@@ -316,7 +348,6 @@
     .c-blue { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
     .c-purple { background: linear-gradient(135deg, #7c3aed, #6d28d9); }
     .c-slate { background: linear-gradient(135deg, #475569, #334155); }
-    .c-submit { grid-column: span 2; background: linear-gradient(135deg, #0ea5e9, #0284c7); font-size: 17px; }
 
     #toast {
       position: fixed;
@@ -386,6 +417,7 @@
       display: contents;
     }
 
+    /* Ultra-Clean Landscape Split Dashboard */
     @media (orientation: landscape) and (min-width: 560px) {
       body {
         height: 100vh;
@@ -393,17 +425,31 @@
         overflow: hidden;
       }
       header {
-        padding: 7px 14px;
+        padding: 6px 14px;
         flex: 0 0 auto;
       }
       .title { font-size: 13.5px; }
-      .room-btn { padding: 4px 8px; font-size: 12px; }
+      .hdr-status-pill { display: inline-block; }
+      .stats-toggle-btn { display: inline-block; }
+      .room-btn { padding: 4px 8px; font-size: 11.5px; }
+
+      /* Hide big status banner in landscape (merged into header pill!) */
+      .live-banner { display: none !important; }
+
+      /* Hide stats card by default in landscape unless toggled via header button */
+      .stats-card { display: none; padding: 8px 10px; border-radius: 12px; }
+      .stats-card.land-open { display: block; }
+      .stats-header { margin-bottom: 6px; }
+      .stats-grid { gap: 5px; }
+      .stat-box { padding: 5px 4px; }
+      .stat-box .s-lbl { font-size: 9.5px; }
+      .stat-box .s-val { font-size: 12px; }
 
       .main-wrap {
         display: grid;
-        grid-template-columns: 44fr 56fr;
-        gap: 10px;
-        padding: 8px 12px 10px;
+        grid-template-columns: 38fr 62fr;
+        gap: 12px;
+        padding: 10px 14px 12px;
         flex: 1;
         min-height: 0;
         overflow: hidden;
@@ -412,74 +458,75 @@
         display: flex;
         flex-direction: column;
         min-height: 0;
-        overflow-y: auto;
-        scrollbar-width: thin;
-        gap: 7px;
+        gap: 8px;
       }
       .col-info > *, .col-controls > * {
         margin: 0 !important;
       }
 
-      /* Left column compact styling */
-      .live-banner { padding: 8px 11px; border-radius: 10px; }
-      .live-banner .lbl { font-size: 9.5px; }
-      .live-banner .val { font-size: 14.5px; margin-top: 1px; }
-      #liveStatusIcon { font-size: 18px !important; }
+      /* Left Column: Clean, spacious Lead Card */
+      .login-alert {
+        padding: 10px 12px;
+        font-size: 12.5px;
+        border-radius: 12px;
+      }
+      .lead-card {
+        padding: 14px 14px;
+        border-radius: 14px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        overflow-y: auto;
+      }
+      .lead-top { margin-bottom: 6px; }
+      .lead-name { font-size: 16px; }
+      .lead-phone { font-size: 13.5px; margin-bottom: 5px; }
+      .lead-addr { font-size: 13px; line-height: 1.4; }
+      .lead-meta { margin-top: 9px; gap: 6px; }
+      .lead-tag { font-size: 11px; padding: 3px 8px; }
 
-      .login-alert { padding: 9px 11px; font-size: 12.5px; border-radius: 10px; }
+      /* Right Column: Uncluttered Controls */
+      .quick-bar {
+        padding: 0;
+        gap: 8px;
+        flex: 0 0 auto;
+      }
+      .q-btn {
+        padding: 8px 10px;
+        font-size: 12.5px;
+        border-radius: 10px;
+      }
 
-      .lead-card { padding: 9px 11px; border-radius: 10px; flex: 1; display: flex; flex-direction: column; justify-content: center; }
-      .lead-name { font-size: 14.5px; }
-      .lead-phone { font-size: 12.5px; margin-bottom: 2px; }
-      .lead-addr { font-size: 12px; }
-      .lead-meta { margin-top: 5px; gap: 4px; }
-      .lead-tag { font-size: 10px; padding: 2px 6px; }
-
-      .stats-card { padding: 7px 9px; border-radius: 10px; }
-      .stats-header { margin-bottom: 5px; }
-      .stats-title { font-size: 10px; }
-      .stats-refresh { padding: 2px 7px; font-size: 10px; }
-      .stats-grid { gap: 4px; }
-      .stat-box { padding: 4px 4px; border-radius: 6px; }
-      .stat-box .s-lbl { font-size: 9px; margin-bottom: 1px; }
-      .stat-box .s-val { font-size: 11.5px; }
-
-      /* Right column compact controls */
-      .quick-bar { padding: 0; gap: 6px; flex: 0 0 auto; }
-      .q-btn { padding: 8px 8px; font-size: 12.5px; border-radius: 9px; }
-
-      .section-label { padding: 2px 2px 0; font-size: 10px; flex: 0 0 auto; }
+      /* Hide redundant uppercase section labels in landscape for breathing room */
+      .section-label { display: none; }
 
       .status-strip {
         padding: 0;
         gap: 6px;
-        flex-wrap: wrap;
-        overflow-x: visible;
+        overflow-x: auto;
+        flex-wrap: nowrap;
         flex: 0 0 auto;
       }
       .st-btn {
-        padding: 6px 10px;
+        padding: 6px 11px;
         font-size: 11.5px;
       }
 
       .grid {
         padding: 0;
-        gap: 6px;
+        gap: 7px;
         grid-template-columns: repeat(3, 1fr);
         flex: 1;
         min-height: 0;
-        align-content: stretch;
+        overflow-y: auto;
       }
       .btn {
         padding: 8px 6px;
-        min-height: 40px;
+        min-height: 42px;
         font-size: 12.5px;
         border-radius: 10px;
-      }
-      .c-submit {
-        grid-column: span 3;
-        font-size: 14px;
-        min-height: 42px;
+        box-shadow: none;
       }
     }
   </style>
@@ -490,85 +537,89 @@
       <span class="dot" id="connDot"></span>
       <span id="connText">Connecting…</span>
     </div>
-    <button class="room-btn" id="roomBadge">ROOM: ----</button>
+    <div class="hdr-right">
+      <span class="hdr-status-pill" id="hdrStatusPill">Waiting…</span>
+      <button class="stats-toggle-btn" id="statsToggleBtn" onclick="toggleLandscapeStats()">📊 Stats</button>
+      <button class="room-btn" id="roomBadge">ROOM: ----</button>
+    </div>
   </header>
 
   <main class="main-wrap">
     <div class="col-info">
       <div class="live-banner" id="liveBanner">
-    <div>
-      <div class="lbl">Current Dialer Status</div>
-      <div class="val" id="liveStatusText">Waiting for dialer…</div>
-    </div>
-    <span style="font-size: 22px;" id="liveStatusIcon">⏳</span>
-  </div>
+        <div>
+          <div class="lbl">Current Dialer Status</div>
+          <div class="val" id="liveStatusText">Waiting for dialer…</div>
+        </div>
+        <span style="font-size: 22px;" id="liveStatusIcon">⏳</span>
+      </div>
 
-  <div class="login-alert" id="loginAlert">
-    🔒 You are logged out of the dialer.<br>
-    <span style="font-weight:500;font-size:12.5px;color:#fca5a5;">Please sign in on your PC first to use the remote.</span>
-  </div>
+      <div class="login-alert" id="loginAlert">
+        🔒 You are logged out of the dialer.<br>
+        <span style="font-weight:500;font-size:12.5px;color:#fca5a5;">Please sign in on your PC first to use the remote.</span>
+      </div>
 
-  <!-- Active Lead / Contact Info Card -->
-  <div class="lead-card waiting" id="leadCard">
-    <div class="lead-top">
-      <div class="lead-name" id="leadName">⏳ Waiting for next call…</div>
-      <div class="lead-badge" id="leadCamp">Idle</div>
-    </div>
-    <div class="lead-phone" id="leadPhone"></div>
-    <div class="lead-addr" id="leadAddr"></div>
-    <div class="lead-meta" id="leadMeta"></div>
-    <div class="lead-last-note" id="leadLastNote"></div>
-  </div>
+      <!-- Active Lead / Contact Info Card -->
+      <div class="lead-card waiting" id="leadCard">
+        <div class="lead-top">
+          <div class="lead-name" id="leadName">⏳ Waiting for next call…</div>
+          <div class="lead-badge" id="leadCamp">Idle</div>
+        </div>
+        <div class="lead-phone" id="leadPhone"></div>
+        <div class="lead-addr" id="leadAddr"></div>
+        <div class="lead-meta" id="leadMeta"></div>
+        <div class="lead-last-note" id="leadLastNote"></div>
+      </div>
 
-  <!-- Shift Report Stats Card (All 6 Columns) -->
-  <div class="stats-card" id="statsCard">
-    <div class="stats-header">
-      <span class="stats-title" id="statsTitle">Shift Report (EOD)</span>
-      <button class="stats-refresh" onclick="sendCmd('refreshStats', 'Refresh Report')">↻ Sync Report</button>
-    </div>
-    <div class="stats-grid">
-      <div class="stat-box hi">
-        <div class="s-lbl">Payable (t)</div>
-        <div class="s-val" id="stPayable">-</div>
+      <!-- Shift Report Stats Card -->
+      <div class="stats-card" id="statsCard">
+        <div class="stats-header">
+          <span class="stats-title" id="statsTitle">Shift Report (EOD)</span>
+          <button class="stats-refresh" onclick="sendCmd('refreshStats', 'Refresh Report')">↻ Sync Report</button>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-box hi">
+            <div class="s-lbl">Payable (t)</div>
+            <div class="s-val" id="stPayable">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="s-lbl">Break (t)</div>
+            <div class="s-val" id="stBreak">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="s-lbl">Meeting (t)</div>
+            <div class="s-val" id="stMeeting">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="s-lbl">Lead Sub (t)</div>
+            <div class="s-val" id="stLeadSub">-</div>
+          </div>
+          <div class="stat-box gr">
+            <div class="s-lbl">Leads</div>
+            <div class="s-val" id="stLeads">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="s-lbl">Ready:Wrap</div>
+            <div class="s-val" id="stWrap">-</div>
+          </div>
+        </div>
       </div>
-      <div class="stat-box">
-        <div class="s-lbl">Break (t)</div>
-        <div class="s-val" id="stBreak">-</div>
-      </div>
-      <div class="stat-box">
-        <div class="s-lbl">Meeting (t)</div>
-        <div class="s-val" id="stMeeting">-</div>
-      </div>
-      <div class="stat-box">
-        <div class="s-lbl">Lead Sub (t)</div>
-        <div class="s-val" id="stLeadSub">-</div>
-      </div>
-      <div class="stat-box gr">
-        <div class="s-lbl">Leads</div>
-        <div class="s-val" id="stLeads">-</div>
-      </div>
-      <div class="stat-box">
-        <div class="s-lbl">Ready:Wrap</div>
-        <div class="s-val" id="stWrap">-</div>
-      </div>
-    </div>
-  </div>
-
     </div>
 
     <div class="col-controls">
       <div class="quick-bar">
-    <button class="q-btn" onclick="sendCmd('toggleDiscord')">🎧 Discord Deafen</button>
-    <button class="q-btn" onclick="sendCmd('toggleMedia')">⏯️ Pause Media</button>
-  </div>
+        <button class="q-btn" onclick="sendCmd('toggleDiscord')">🎧 Discord Deafen</button>
+        <button class="q-btn" onclick="sendCmd('toggleMedia')">⏯️ Pause Media</button>
+      </div>
 
-  <div class="section-label">Agent Status</div>
-  <div class="status-strip" id="statusStrip"></div>
+      <div class="section-label">Agent Status</div>
+      <div class="status-strip" id="statusStrip"></div>
 
-  <div class="section-label">Dispositions</div>
+      <div class="section-label">Dispositions</div>
       <div class="grid" id="btnGrid"></div>
     </div>
   </main>
+
   <div id="toast">Sent</div>
 
   <div id="setupModal">
@@ -589,7 +640,7 @@
       'Interested', 'Not interested', 'Voicemail', 'Callback',
       'Not Available', 'Dead Call', 'Do Not Call', 'Wrong Number',
       'Duplicate Lead', 'Unqualified Lead', 'Business Number',
-      'Foreign Language Speaker', 'Buyer Lead', 'Submit lead'
+      'Foreign Language Speaker', 'Buyer Lead'
     ];
 
     const params = new URLSearchParams(location.search);
@@ -604,12 +655,20 @@
     const statuses = rawSt ? rawSt.split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_STATUSES;
 
     const rawBtns = urlBtns || localStorage.getItem('rm_btns') || '';
-    const buttons = rawBtns ? rawBtns.split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_BUTTONS;
+    const buttons = (rawBtns ? rawBtns.split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_BUTTONS)
+      .filter((b) => b.toLowerCase() !== 'submit lead');
 
     let currentAgentStatus = '';
     let isCallActive = false;
     let activeProfile = null;
     let lastProfile = null;
+
+    function toggleLandscapeStats() {
+      const card = document.getElementById('statsCard');
+      const btn = document.getElementById('statsToggleBtn');
+      const isOpen = card.classList.toggle('land-open');
+      btn.classList.toggle('active', isOpen);
+    }
 
     function renderLeadCard() {
       const card = document.getElementById('leadCard');
@@ -715,7 +774,6 @@
 
     function getBtnColorClass(label) {
       const l = label.toLowerCase();
-      if (l.includes('submit')) return 'c-submit';
       if (l.includes('interested') && !l.includes('not')) return 'c-green';
       if (l.includes('buyer')) return 'c-green';
       if (l.includes('do not call') || l.includes('dnc') || l.includes('not interested') || l.includes('wrong') || l.includes('dead')) return 'c-red';
@@ -730,6 +788,7 @@
       const banner = document.getElementById('liveBanner');
       const valEl = document.getElementById('liveStatusText');
       const iconEl = document.getElementById('liveStatusIcon');
+      const hdrPill = document.getElementById('hdrStatusPill');
       valEl.textContent = statusText;
 
       const l = statusText.toLowerCase();
@@ -745,8 +804,12 @@
       dimTargets.forEach((el) => { if (el) el.classList.toggle('dimmed', isLoggedOut); });
 
       banner.className = 'live-banner';
+      hdrPill.className = 'hdr-status-pill';
+
       if (isLoggedOut) {
         banner.classList.add('is-hold');
+        hdrPill.classList.add('is-hold');
+        hdrPill.textContent = '🔒 Logged Out';
         valEl.textContent = 'Logged Out — Sign in first';
         iconEl.textContent = '🔒';
         if (prev && prev.toLowerCase() !== l) {
@@ -754,9 +817,13 @@
         }
       } else if (l === 'ready') {
         banner.classList.add('is-ready');
+        hdrPill.classList.add('is-ready');
+        hdrPill.textContent = '🟢 Ready';
         iconEl.textContent = '🟢';
       } else if (l.includes('hold') || l.includes('emerg') || (l === 'break' && prev.toLowerCase().includes('lead'))) {
         banner.classList.add('is-hold');
+        hdrPill.classList.add('is-hold');
+        hdrPill.textContent = '🚨 ' + statusText;
         iconEl.textContent = '🚨';
         if (prev && prev.toLowerCase() !== l) {
           if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
@@ -764,6 +831,8 @@
         }
       } else {
         banner.classList.add('is-warn');
+        hdrPill.classList.add('is-warn');
+        hdrPill.textContent = '🟡 ' + statusText;
         iconEl.textContent = '🟡';
       }
 
