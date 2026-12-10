@@ -438,6 +438,9 @@
       .title { font-size: 12.5px; }
       .hdr-status-pill { display: inline-block; padding: 3px 8px; font-size: 11px; }
       .stats-toggle-btn { display: inline-block; padding: 3px 8px; font-size: 11px; }
+      .mv-toggle-btn { padding: 3px 8px; font-size: 11px; }
+      .mv-card { padding: 8px 10px; border-radius: 12px; overflow-y: auto; max-height: 48%; }
+      .mv-price-box .p-val { font-size: 13px; }
       .room-btn { padding: 3px 7px; font-size: 11px; }
 
       /* Hide big status banner in landscape (merged into header pill!) */
@@ -624,6 +627,106 @@
       background: #2563eb;
       color: #fff;
     }
+
+    .mv-toggle-btn {
+      background: #334155;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mv-toggle-btn.active {
+      background: #16a34a;
+      border-color: #4ade80;
+      color: #fff;
+    }
+    .mv-toggle-btn.has-data:not(.active) {
+      border-color: rgba(74, 222, 128, 0.55);
+      color: #86efac;
+    }
+    .mv-card {
+      display: none;
+      margin: 6px 14px 2px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, #132238, #0f172a);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .mv-card.open { display: block; }
+    .mv-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 7px;
+    }
+    .mv-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #38bdf8;
+    }
+    .mv-prices {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 7px;
+    }
+    .mv-price-box {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 8px;
+      text-align: center;
+    }
+    .mv-price-box .p-lbl { font-size: 10px; color: #94a3b8; font-weight: 600; }
+    .mv-price-box .p-val { font-size: 14px; font-weight: 800; color: #4ade80; margin-top: 1px; }
+    .mv-price-box.x15 .p-val { color: #38bdf8; }
+    .mv-status-line {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #e2e8f0;
+      margin-bottom: 6px;
+      line-height: 1.3;
+    }
+    .mv-specs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .mv-spec-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #cbd5e1;
+      padding: 3px 7px;
+      border-radius: 6px;
+    }
+    .mv-note {
+      font-size: 10.5px;
+      color: #fbbf24;
+      margin-top: 6px;
+      line-height: 1.3;
+    }
+    .mv-empty {
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+      padding: 8px 4px;
+    }
+    .mv-link-a {
+      color: #38bdf8;
+      text-decoration: underline;
+      font-size: 11px;
+      font-weight: 700;
+      margin-left: 6px;
+    }
   </style>
 </head>
 <body>
@@ -634,6 +737,7 @@
     </div>
     <div class="hdr-right">
       <span class="hdr-status-pill" id="hdrStatusPill">Waiting…</span>
+      <button class="mv-toggle-btn" id="mvToggleBtn" onclick="toggleMvPanel()">🏠 MV</button>
       <button class="stats-toggle-btn" id="statsToggleBtn" onclick="toggleLandscapeStats()">📊 Stats</button>
       <button class="room-btn" id="roomBadge">ROOM: ----</button>
     </div>
@@ -667,6 +771,18 @@
         <div class="lead-status-timer-box" id="leadStatusTimerBox">
           <div class="lead-status-timer-lbl" id="leadStatusTimerLbl">Break Duration</div>
           <div class="lead-status-timer-val" id="leadStatusTimerVal">00:00</div>
+        </div>
+      </div>
+
+
+      <!-- Raven Market Value Live Card -->
+      <div class="mv-card" id="mvCard">
+        <div class="mv-header">
+          <span class="mv-title">🏠 Raven Market Value</span>
+          <button class="stats-refresh" onclick="sendCmd('refreshMV', 'Market Value')">↻ Sync MV</button>
+        </div>
+        <div id="mvBody">
+          <div class="mv-empty">Press <b>Sync MV</b> or wait for Raven Market Value…</div>
         </div>
       </div>
 
@@ -927,6 +1043,67 @@
         statusClockInterval = setInterval(tickStatusTimer, 1000);
       }
       tickStatusTimer();
+    }
+
+
+    let activeMv = null;
+
+    function toggleMvPanel() {
+      const card = document.getElementById('mvCard');
+      const btn = document.getElementById('mvToggleBtn');
+      const isOpen = card.classList.toggle('open');
+      btn.classList.toggle('active', isOpen);
+      if (isOpen) {
+        sendCmd('refreshMV', 'Market Value');
+      }
+    }
+
+    function updateMvUI(mv) {
+      activeMv = mv || null;
+      const body = document.getElementById('mvBody');
+      const btn = document.getElementById('mvToggleBtn');
+      if (btn) {
+        btn.classList.toggle('has-data', !!(mv && (mv.marketValue || mv.value15x)));
+      }
+      if (!body) return;
+      if (!mv) {
+        body.innerHTML = '<div class="mv-empty">No Raven Market Value window detected on PC.</div>';
+        return;
+      }
+
+      const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      let out = '';
+
+      if (mv.marketValue || mv.value15x) {
+        out += '<div class="mv-prices">';
+        out += `<div class="mv-price-box"><div class="p-lbl">Market Value</div><div class="p-val">${esc(mv.marketValue || '-')}</div></div>`;
+        out += `<div class="mv-price-box x15"><div class="p-lbl">1.5x Value</div><div class="p-val">${esc(mv.value15x || '-')}</div></div>`;
+        out += '</div>';
+      }
+
+      if (mv.marketStatus || mv.linkUrl) {
+        const dot = mv.marketStatus && /off\s*market/i.test(mv.marketStatus) ? '🟢 ' : '🟠 ';
+        const linkHtml = mv.linkUrl
+          ? `<a class="mv-link-a" href="${esc(mv.linkUrl)}" target="_blank" rel="noopener">${esc(mv.linkText || 'Link')} ↗</a>`
+          : '';
+        out += `<div class="mv-status-line">${mv.marketStatus ? dot + esc(mv.marketStatus) : ''}${linkHtml}</div>`;
+      }
+
+      const specs = [];
+      if (mv.beds) specs.push('🛏 ' + mv.beds + ' Beds');
+      if (mv.baths) specs.push('🛁 ' + mv.baths + ' Baths');
+      if (mv.sqft) specs.push('📐 ' + mv.sqft);
+      if (mv.yearBuilt) specs.push('📅 ' + mv.yearBuilt);
+      if (mv.propertyType) specs.push('🏠 ' + mv.propertyType);
+      if (specs.length) {
+        out += '<div class="mv-specs">' + specs.map((t) => `<span class="mv-spec-tag">${esc(t)}</span>`).join('') + '</div>';
+      }
+
+      if (mv.searching) {
+        out += `<div class="mv-note">⏳ ${esc(mv.searching)}</div>`;
+      }
+
+      body.innerHTML = out || '<div class="mv-empty">Raven Market Value found, waiting for numbers…</div>';
     }
 
     function toggleLandscapeStats() {
@@ -1296,6 +1473,7 @@
       const statsTopic = `rm-dialer-remote/${roomCode}/stats`;
       const profileTopic = `rm-dialer-remote/${roomCode}/profile`;
       const callTopic = `rm-dialer-remote/${roomCode}/call`;
+      const mvTopic = `rm-dialer-remote/${roomCode}/mv`;
       const cmdTopic = `rm-dialer-remote/${roomCode}/cmd`;
 
       ws = new WebSocket('wss://broker.emqx.io:8084/mqtt', 'mqtt');
@@ -1310,6 +1488,7 @@
             ws.send(subPacket(3, statsTopic));
             ws.send(subPacket(4, profileTopic));
             ws.send(subPacket(5, callTopic));
+            ws.send(subPacket(6, mvTopic));
             setConn(true);
             ws.send(pubPacket(cmdTopic, JSON.stringify({ action: 'requestStatus' })));
           }
@@ -1345,6 +1524,10 @@
             updateCallStateUI(data.callActive);
             return;
           }
+          if (topic.endsWith('/mv')) {
+            updateMvUI(data.mv || null);
+            return;
+          }
           const info = pending.get(data.id);
           if (info) {
             pending.delete(data.id);
@@ -1352,6 +1535,8 @@
               if (navigator.vibrate) navigator.vibrate(40);
               if (info.action === 'refreshStats') {
                 showToast('✓ Report synced');
+              } else if (info.action === 'refreshMV') {
+                showToast('🏠 Market Value synced');
               } else if (info.action === 'speakText') {
                 showToast('🔊 Spoke on PC: ' + info.label);
               } else {
