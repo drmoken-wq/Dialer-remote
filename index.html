@@ -71,6 +71,22 @@
       50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
     }
 
+    .login-alert {
+      display: none;
+      margin: 8px 14px 4px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: rgba(220, 38, 38, 0.2);
+      border: 1.5px solid #ef4444;
+      color: #fecaca;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.45;
+    }
+    .login-alert.show { display: block; }
+    .dimmed { opacity: 0.35; pointer-events: none; filter: grayscale(40%); }
+
     /* Active Contact / Lead Card */
     .lead-card {
       margin: 6px 14px 2px;
@@ -370,6 +386,11 @@
     <span style="font-size: 22px;" id="liveStatusIcon">⏳</span>
   </div>
 
+  <div class="login-alert" id="loginAlert">
+    🔒 You are logged out of the dialer.<br>
+    <span style="font-weight:500;font-size:12.5px;color:#fca5a5;">Please sign in on your PC first to use the remote.</span>
+  </div>
+
   <!-- Active Lead / Contact Info Card -->
   <div class="lead-card" id="leadCard">
     <div class="lead-top">
@@ -549,8 +570,26 @@
       valEl.textContent = statusText;
 
       const l = statusText.toLowerCase();
+      const isLoggedOut = l === 'logged out' || l.includes('logged out');
+      const alertEl = document.getElementById('loginAlert');
+      const dimTargets = [
+        document.getElementById('leadCard'),
+        document.getElementById('statusStrip'),
+        document.getElementById('btnGrid')
+      ];
+
+      if (alertEl) alertEl.classList.toggle('show', isLoggedOut);
+      dimTargets.forEach((el) => { if (el) el.classList.toggle('dimmed', isLoggedOut); });
+
       banner.className = 'live-banner';
-      if (l === 'ready') {
+      if (isLoggedOut) {
+        banner.classList.add('is-hold');
+        valEl.textContent = 'Logged Out — Sign in first';
+        iconEl.textContent = '🔒';
+        if (prev && prev.toLowerCase() !== l) {
+          if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+        }
+      } else if (l === 'ready') {
         banner.classList.add('is-ready');
         iconEl.textContent = '🟢';
       } else if (l.includes('hold') || l.includes('emerg') || (l === 'break' && prev.toLowerCase().includes('lead'))) {
