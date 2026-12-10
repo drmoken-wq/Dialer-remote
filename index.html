@@ -41,19 +41,49 @@
       font-size: 13px;
       cursor: pointer;
     }
+
+    /* Live Current Status Banner */
+    .live-banner {
+      margin: 10px 14px 2px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.25s ease;
+    }
+    .live-banner .lbl { font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 700; }
+    .live-banner .val { font-size: 17px; font-weight: 800; color: #f8fafc; margin-top: 2px; }
+    .live-banner.is-ready { background: rgba(22, 163, 74, 0.18); border-color: #22c55e; }
+    .live-banner.is-ready .val { color: #4ade80; }
+    .live-banner.is-warn { background: rgba(217, 119, 6, 0.2); border-color: #f59e0b; }
+    .live-banner.is-warn .val { color: #fbbf24; }
+    .live-banner.is-hold {
+      background: rgba(220, 38, 38, 0.26);
+      border-color: #ef4444;
+      animation: pulseHold 1.4s infinite;
+    }
+    .live-banner.is-hold .val { color: #fca5a5; }
+    @keyframes pulseHold {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+
     .section-label {
       font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.8px;
       color: #94a3b8;
-      padding: 12px 14px 4px;
+      padding: 10px 14px 4px;
     }
     .quick-bar {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
-      padding: 10px 14px 2px;
+      padding: 8px 14px 2px;
     }
     .q-btn {
       padding: 12px 10px;
@@ -83,18 +113,25 @@
       flex: 0 0 auto;
       padding: 10px 14px;
       border-radius: 99px;
-      border: 1px solid #475569;
+      border: 1.5px solid #475569;
       background: #1e293b;
-      color: #f1f5f9;
+      color: #cbd5e1;
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
+      transition: all 0.15s ease;
     }
     .st-btn:active { transform: scale(0.95); }
-    .st-ready { border-color: #22c55e; background: rgba(34, 197, 94, 0.16); color: #86efac; }
-    .st-break { border-color: #f59e0b; background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
-    .st-emerg { border-color: #ef4444; background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+    .st-ready { border-color: rgba(34, 197, 94, 0.45); color: #86efac; }
+    .st-break { border-color: rgba(245, 158, 11, 0.45); color: #fcd34d; }
+    .st-emerg { border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .st-btn.selected {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #fff;
+      box-shadow: 0 0 12px rgba(59, 130, 246, 0.6);
+    }
 
     .grid {
       display: grid;
@@ -203,6 +240,14 @@
     <button class="room-btn" id="roomBadge">ROOM: ----</button>
   </header>
 
+  <div class="live-banner" id="liveBanner">
+    <div>
+      <div class="lbl">Current Dialer Status</div>
+      <div class="val" id="liveStatusText">Waiting for dialer…</div>
+    </div>
+    <span style="font-size: 22px;" id="liveStatusIcon">⏳</span>
+  </div>
+
   <div class="quick-bar">
     <button class="q-btn" onclick="sendCmd('toggleDiscord')">🎧 Discord Deafen</button>
     <button class="q-btn" onclick="sendCmd('toggleMedia')">⏯️ Pause Media</button>
@@ -250,12 +295,19 @@
     const rawBtns = urlBtns || localStorage.getItem('rm_btns') || '';
     const buttons = rawBtns ? rawBtns.split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_BUTTONS;
 
+    let currentAgentStatus = '';
+
     function getStatusClass(label) {
       const l = label.toLowerCase();
-      if (l === 'ready') return 'st-btn st-ready';
-      if (l.includes('break') || l.includes('meeting') || l.includes('lead')) return 'st-btn st-break';
-      if (l.includes('emerg') || l.includes('tech')) return 'st-btn st-emerg';
-      return 'st-btn';
+      let base = 'st-btn';
+      if (l === 'ready') base += ' st-ready';
+      else if (l.includes('break') || l.includes('meeting') || l.includes('lead')) base += ' st-break';
+      else if (l.includes('emerg') || l.includes('tech')) base += ' st-emerg';
+
+      if (currentAgentStatus && l === currentAgentStatus.toLowerCase()) {
+        base += ' selected';
+      }
+      return base;
     }
 
     function getBtnColorClass(label) {
@@ -269,7 +321,35 @@
       return 'c-slate';
     }
 
-    function renderUI() {
+    function updateLiveStatusUI(statusText) {
+      const prev = currentAgentStatus;
+      currentAgentStatus = statusText;
+      const banner = document.getElementById('liveBanner');
+      const valEl = document.getElementById('liveStatusText');
+      const iconEl = document.getElementById('liveStatusIcon');
+      valEl.textContent = statusText;
+
+      const l = statusText.toLowerCase();
+      banner.className = 'live-banner';
+      if (l === 'ready') {
+        banner.classList.add('is-ready');
+        iconEl.textContent = '🟢';
+      } else if (l.includes('hold') || l.includes('emerg')) {
+        banner.classList.add('is-hold');
+        iconEl.textContent = '🚨';
+        if (prev && prev.toLowerCase() !== l) {
+          if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
+          showToast('⚠️ Status changed to: ' + statusText, true);
+        }
+      } else {
+        banner.classList.add('is-warn');
+        iconEl.textContent = '🟡';
+      }
+
+      renderStatusStrip();
+    }
+
+    function renderStatusStrip() {
       const strip = document.getElementById('statusStrip');
       strip.innerHTML = '';
       statuses.forEach((st) => {
@@ -279,7 +359,10 @@
         b.onclick = () => sendCmd('selectStatus', st);
         strip.appendChild(b);
       });
+    }
 
+    function renderUI() {
+      renderStatusStrip();
       const grid = document.getElementById('btnGrid');
       grid.innerHTML = '';
       buttons.forEach((label) => {
@@ -298,7 +381,7 @@
       el.style.borderColor = isError ? '#ef4444' : '#22c55e';
       el.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
     }
 
     let ws = null;
@@ -361,6 +444,9 @@
       clearInterval(pingTimer);
 
       const ackTopic = `rm-dialer-remote/${roomCode}/ack`;
+      const statusTopic = `rm-dialer-remote/${roomCode}/status`;
+      const cmdTopic = `rm-dialer-remote/${roomCode}/cmd`;
+
       ws = new WebSocket('wss://broker.emqx.io:8084/mqtt', 'mqtt');
       ws.binaryType = 'arraybuffer';
 
@@ -369,7 +455,9 @@
         setTimeout(() => {
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(subPacket(1, ackTopic));
+            ws.send(subPacket(2, statusTopic));
             setConn(true);
+            ws.send(pubPacket(cmdTopic, JSON.stringify({ action: 'requestStatus' })));
           }
         }, 250);
         pingTimer = setInterval(() => {
@@ -383,13 +471,18 @@
         let idx = 1, mult = 1, rem = 0, b;
         do { b = buf[idx++]; rem += (b & 127) * mult; mult *= 128; } while ((b & 128) !== 0);
         const tLen = (buf[idx] << 8) | buf[idx + 1];
+        const topic = new TextDecoder().decode(buf.slice(idx + 2, idx + 2 + tLen));
         idx += 2 + tLen;
         try {
-          const ack = JSON.parse(new TextDecoder().decode(buf.slice(idx)));
-          const info = pending.get(ack.id);
+          const data = JSON.parse(new TextDecoder().decode(buf.slice(idx)));
+          if (topic.endsWith('/status') && data.status) {
+            updateLiveStatusUI(data.status);
+            return;
+          }
+          const info = pending.get(data.id);
           if (info) {
-            pending.delete(ack.id);
-            if (ack.ok) {
+            pending.delete(data.id);
+            if (data.ok) {
               if (navigator.vibrate) navigator.vibrate(40);
               showToast(info.action === 'selectStatus' ? '✓ Status: ' + info.label : '✓ Clicked: ' + info.label);
             } else {
