@@ -381,6 +381,107 @@
       font-size: 15px;
       cursor: pointer;
     }
+
+    .main-wrap, .col-info, .col-controls {
+      display: contents;
+    }
+
+    @media (orientation: landscape) and (min-width: 560px) {
+      body {
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden;
+      }
+      header {
+        padding: 7px 14px;
+        flex: 0 0 auto;
+      }
+      .title { font-size: 13.5px; }
+      .room-btn { padding: 4px 8px; font-size: 12px; }
+
+      .main-wrap {
+        display: grid;
+        grid-template-columns: 44fr 56fr;
+        gap: 10px;
+        padding: 8px 12px 10px;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .col-info, .col-controls {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        gap: 7px;
+      }
+      .col-info > *, .col-controls > * {
+        margin: 0 !important;
+      }
+
+      /* Left column compact styling */
+      .live-banner { padding: 8px 11px; border-radius: 10px; }
+      .live-banner .lbl { font-size: 9.5px; }
+      .live-banner .val { font-size: 14.5px; margin-top: 1px; }
+      #liveStatusIcon { font-size: 18px !important; }
+
+      .login-alert { padding: 9px 11px; font-size: 12.5px; border-radius: 10px; }
+
+      .lead-card { padding: 9px 11px; border-radius: 10px; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+      .lead-name { font-size: 14.5px; }
+      .lead-phone { font-size: 12.5px; margin-bottom: 2px; }
+      .lead-addr { font-size: 12px; }
+      .lead-meta { margin-top: 5px; gap: 4px; }
+      .lead-tag { font-size: 10px; padding: 2px 6px; }
+
+      .stats-card { padding: 7px 9px; border-radius: 10px; }
+      .stats-header { margin-bottom: 5px; }
+      .stats-title { font-size: 10px; }
+      .stats-refresh { padding: 2px 7px; font-size: 10px; }
+      .stats-grid { gap: 4px; }
+      .stat-box { padding: 4px 4px; border-radius: 6px; }
+      .stat-box .s-lbl { font-size: 9px; margin-bottom: 1px; }
+      .stat-box .s-val { font-size: 11.5px; }
+
+      /* Right column compact controls */
+      .quick-bar { padding: 0; gap: 6px; flex: 0 0 auto; }
+      .q-btn { padding: 8px 8px; font-size: 12.5px; border-radius: 9px; }
+
+      .section-label { padding: 2px 2px 0; font-size: 10px; flex: 0 0 auto; }
+
+      .status-strip {
+        padding: 0;
+        gap: 6px;
+        flex-wrap: wrap;
+        overflow-x: visible;
+        flex: 0 0 auto;
+      }
+      .st-btn {
+        padding: 6px 10px;
+        font-size: 11.5px;
+      }
+
+      .grid {
+        padding: 0;
+        gap: 6px;
+        grid-template-columns: repeat(3, 1fr);
+        flex: 1;
+        min-height: 0;
+        align-content: stretch;
+      }
+      .btn {
+        padding: 8px 6px;
+        min-height: 40px;
+        font-size: 12.5px;
+        border-radius: 10px;
+      }
+      .c-submit {
+        grid-column: span 3;
+        font-size: 14px;
+        min-height: 42px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -392,7 +493,9 @@
     <button class="room-btn" id="roomBadge">ROOM: ----</button>
   </header>
 
-  <div class="live-banner" id="liveBanner">
+  <main class="main-wrap">
+    <div class="col-info">
+      <div class="live-banner" id="liveBanner">
     <div>
       <div class="lbl">Current Dialer Status</div>
       <div class="val" id="liveStatusText">Waiting for dialer…</div>
@@ -451,7 +554,10 @@
     </div>
   </div>
 
-  <div class="quick-bar">
+    </div>
+
+    <div class="col-controls">
+      <div class="quick-bar">
     <button class="q-btn" onclick="sendCmd('toggleDiscord')">🎧 Discord Deafen</button>
     <button class="q-btn" onclick="sendCmd('toggleMedia')">⏯️ Pause Media</button>
   </div>
@@ -460,7 +566,9 @@
   <div class="status-strip" id="statusStrip"></div>
 
   <div class="section-label">Dispositions</div>
-  <div class="grid" id="btnGrid"></div>
+      <div class="grid" id="btnGrid"></div>
+    </div>
+  </main>
   <div id="toast">Sent</div>
 
   <div id="setupModal">
