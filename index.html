@@ -71,7 +71,7 @@
       50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
     }
 
-    /* Shift Report Stats Card */
+    /* Shift Report Stats Card (All 6 columns in 3x2 grid) */
     .stats-card {
       margin: 6px 14px 2px;
       padding: 10px 12px;
@@ -105,14 +105,14 @@
     .stats-refresh:active { transform: scale(0.95); }
     .stats-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 6px;
     }
     .stat-box {
       background: #0f172a;
       border: 1px solid #1e293b;
       border-radius: 8px;
-      padding: 7px 5px;
+      padding: 7px 6px;
       text-align: center;
     }
     .stat-box .s-lbl {
@@ -120,9 +120,12 @@
       color: #94a3b8;
       font-weight: 600;
       margin-bottom: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .stat-box .s-val {
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 800;
       color: #f8fafc;
       white-space: nowrap;
@@ -130,6 +133,7 @@
       text-overflow: ellipsis;
     }
     .stat-box.hi .s-val { color: #38bdf8; }
+    .stat-box.gr .s-val { color: #4ade80; }
 
     .section-label {
       font-size: 11px;
@@ -308,7 +312,7 @@
     <span style="font-size: 22px;" id="liveStatusIcon">⏳</span>
   </div>
 
-  <!-- Shift Report Stats Card -->
+  <!-- Shift Report Stats Card (All 6 Columns) -->
   <div class="stats-card" id="statsCard">
     <div class="stats-header">
       <span class="stats-title" id="statsTitle">Shift Report (EOD)</span>
@@ -316,19 +320,27 @@
     </div>
     <div class="stats-grid">
       <div class="stat-box hi">
-        <div class="s-lbl">Payable</div>
+        <div class="s-lbl">Payable (t)</div>
         <div class="s-val" id="stPayable">-</div>
       </div>
-      <div class="stat-box hi">
+      <div class="stat-box">
+        <div class="s-lbl">Break (t)</div>
+        <div class="s-val" id="stBreak">-</div>
+      </div>
+      <div class="stat-box">
+        <div class="s-lbl">Meeting (t)</div>
+        <div class="s-val" id="stMeeting">-</div>
+      </div>
+      <div class="stat-box">
+        <div class="s-lbl">Lead Sub (t)</div>
+        <div class="s-val" id="stLeadSub">-</div>
+      </div>
+      <div class="stat-box gr">
         <div class="s-lbl">Leads</div>
         <div class="s-val" id="stLeads">-</div>
       </div>
       <div class="stat-box">
-        <div class="s-lbl">Break</div>
-        <div class="s-val" id="stBreak">-</div>
-      </div>
-      <div class="stat-box">
-        <div class="s-lbl">Wrap / Sub</div>
+        <div class="s-lbl">Ready:Wrap</div>
         <div class="s-val" id="stWrap">-</div>
       </div>
     </div>
@@ -401,11 +413,11 @@
         document.getElementById('statsTitle').textContent = 'Report · ' + stats.name;
       }
       document.getElementById('stPayable').textContent = compactTime(stats.payable);
-      document.getElementById('stLeads').textContent = stats.leads || '0';
       document.getElementById('stBreak').textContent = compactTime(stats.breakTime);
-      const wrapPart = compactTime(stats.wrap);
-      const subPart = compactTime(stats.leadSub);
-      document.getElementById('stWrap').textContent = wrapPart !== '-' ? wrapPart : subPart;
+      document.getElementById('stMeeting').textContent = compactTime(stats.meeting);
+      document.getElementById('stLeadSub').textContent = compactTime(stats.leadSub);
+      document.getElementById('stLeads').textContent = stats.leads || '0';
+      document.getElementById('stWrap').textContent = compactTime(stats.wrap);
     }
 
     function getStatusClass(label) {
