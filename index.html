@@ -71,6 +71,64 @@
       50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
     }
 
+    /* Active Contact / Lead Card */
+    .lead-card {
+      margin: 6px 14px 2px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, #1e293b, #162032);
+      border: 1px solid #3b82f6;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.15);
+    }
+    .lead-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .lead-name {
+      font-size: 16px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .lead-badge {
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(59, 130, 246, 0.22);
+      color: #93c5fd;
+      padding: 3px 8px;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
+    .lead-phone {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #38bdf8;
+      margin-bottom: 4px;
+      font-family: monospace;
+    }
+    .lead-addr {
+      font-size: 13px;
+      color: #e2e8f0;
+      line-height: 1.35;
+    }
+    .lead-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 7px;
+    }
+    .lead-tag {
+      font-size: 11px;
+      font-weight: 600;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #cbd5e1;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
     /* Shift Report Stats Card (All 6 columns in 3x2 grid) */
     .stats-card {
       margin: 6px 14px 2px;
@@ -312,6 +370,17 @@
     <span style="font-size: 22px;" id="liveStatusIcon">⏳</span>
   </div>
 
+  <!-- Active Lead / Contact Info Card -->
+  <div class="lead-card" id="leadCard">
+    <div class="lead-top">
+      <div class="lead-name" id="leadName">No active profile</div>
+      <div class="lead-badge" id="leadCamp">ReadyMode</div>
+    </div>
+    <div class="lead-phone" id="leadPhone">Waiting for next call…</div>
+    <div class="lead-addr" id="leadAddr"></div>
+    <div class="lead-meta" id="leadMeta"></div>
+  </div>
+
   <!-- Shift Report Stats Card (All 6 Columns) -->
   <div class="stats-card" id="statsCard">
     <div class="stats-header">
@@ -394,6 +463,33 @@
     const buttons = rawBtns ? rawBtns.split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_BUTTONS;
 
     let currentAgentStatus = '';
+
+    function updateProfileUI(p) {
+      if (!p) return;
+      document.getElementById('leadName').textContent = p.name || 'Unknown Contact';
+      const campBadge = [p.campaign, p.timeZone ? 'TZ ' + p.timeZone : ''].filter(Boolean).join(' · ');
+      document.getElementById('leadCamp').textContent = campBadge || 'Active Lead';
+
+      const phoneLine = [p.phone, p.email].filter(Boolean).join('  ·  ');
+      document.getElementById('leadPhone').textContent = phoneLine || 'No phone number';
+
+      const cityStateZip = [p.city, [p.state, p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+      const fullAddr = [p.address, cityStateZip].filter(Boolean).join(' — ');
+      document.getElementById('leadAddr').textContent = fullAddr;
+
+      const metaEl = document.getElementById('leadMeta');
+      metaEl.innerHTML = '';
+      const tags = [];
+      if (p.county) tags.push('County: ' + p.county);
+      if (p.apn) tags.push('APN: ' + p.apn);
+      if (p.size) tags.push('Size: ' + p.size);
+      tags.forEach((t) => {
+        const sp = document.createElement('span');
+        sp.className = 'lead-tag';
+        sp.textContent = t;
+        metaEl.appendChild(sp);
+      });
+    }
 
     function compactTime(str) {
       if (!str || str === '-') return '-';
@@ -569,6 +665,7 @@
       const ackTopic = `rm-dialer-remote/${roomCode}/ack`;
       const statusTopic = `rm-dialer-remote/${roomCode}/status`;
       const statsTopic = `rm-dialer-remote/${roomCode}/stats`;
+      const profileTopic = `rm-dialer-remote/${roomCode}/profile`;
       const cmdTopic = `rm-dialer-remote/${roomCode}/cmd`;
 
       ws = new WebSocket('wss://broker.emqx.io:8084/mqtt', 'mqtt');
@@ -581,6 +678,7 @@
             ws.send(subPacket(1, ackTopic));
             ws.send(subPacket(2, statusTopic));
             ws.send(subPacket(3, statsTopic));
+            ws.send(subPacket(4, profileTopic));
             setConn(true);
             ws.send(pubPacket(cmdTopic, JSON.stringify({ action: 'requestStatus' })));
           }
@@ -606,6 +704,10 @@
           }
           if (topic.endsWith('/stats') && data.stats) {
             updateShiftStatsUI(data.stats);
+            return;
+          }
+          if (topic.endsWith('/profile') && data.profile) {
+            updateProfileUI(data.profile);
             return;
           }
           const info = pending.get(data.id);
