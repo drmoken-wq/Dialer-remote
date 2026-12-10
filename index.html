@@ -763,6 +763,8 @@
     let lastProfile = null;
     let statusStartTime = null;
     let statusClockInterval = null;
+    let callStartTime = null;
+    let callClockInterval = null;
 
     function formatElapsed(ms) {
       const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -772,6 +774,57 @@
       const pad = (n) => String(n).padStart(2, '0');
       return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
     }
+
+    function tickCallTimer() {
+      if (!isCallActive || !callStartTime) return;
+      const isLoggedOut = currentAgentStatus.toLowerCase().includes('logged out');
+      if (isLoggedOut) return;
+
+      const elapsedStr = formatElapsed(Date.now() - callStartTime);
+      const valEl = document.getElementById('liveStatusText');
+      const hdrPill = document.getElementById('hdrStatusPill');
+      const campEl = document.getElementById('leadCamp');
+
+      if (valEl) {
+        valEl.innerHTML = `On a Call <span class="timer-pill">⏱ ${elapsedStr}</span>`;
+      }
+      if (hdrPill) {
+        hdrPill.innerHTML = `📞 On a Call<span class="hdr-timer">${elapsedStr}</span>`;
+      }
+      if (campEl && activeProfile) {
+        const parts = [`📞 ${elapsedStr}`, activeProfile.campaign, activeProfile.timeZone ? 'TZ ' + activeProfile.timeZone : ''].filter(Boolean);
+        campEl.textContent = parts.join(' · ');
+      }
+    }
+
+    function syncCallTimer(active) {
+      if (!active) {
+        callStartTime = null;
+        localStorage.removeItem('rm_call_since');
+        if (callClockInterval) {
+          clearInterval(callClockInterval);
+          callClockInterval = null;
+        }
+        return;
+      }
+
+      if (!callStartTime) {
+        const saved = Number(localStorage.getItem('rm_call_since') || 0);
+        // Only reuse saved call start if it's recent (< 3 hours)
+        if (saved > 0 && (Date.now() - saved) < 3 * 3600 * 1000) {
+          callStartTime = saved;
+        } else {
+          callStartTime = Date.now();
+          localStorage.setItem('rm_call_since', String(callStartTime));
+        }
+      }
+
+      if (!callClockInterval) {
+        callClockInterval = setInterval(tickCallTimer, 1000);
+      }
+      tickCallTimer();
+    }
+
 
     function isPausedOrBreakStatus(st) {
       if (!st) return false;
@@ -952,7 +1005,9 @@
       };
       nameEl.appendChild(speakNameBtn);
 
-      const modeTag = isCallActive ? '📞 ON A CALL' : '👤 PROFILE';
+      const modeTag = isCallActive
+        ? (callStartTime ? '📞 ' + formatElapsed(Date.now() - callStartTime) : '📞 ON A CALL')
+        : '👤 PROFILE';
       const campBadge = [modeTag, p.campaign, p.timeZone ? 'TZ ' + p.timeZone : ''].filter(Boolean).join(' · ');
       campEl.textContent = campBadge;
 
@@ -1011,12 +1066,19 @@
     }
 
     function updateCallStateUI(active) {
-      isCallActive = !!active;
+      const next = !!active;
+      if (!next && isCallActive) {
+        // Call just ended: reset call timer cleanly
+        syncCallTimer(false);
+      }
+      isCallActive = next;
+      syncCallTimer(isCallActive);
       if (currentAgentStatus) {
         updateLiveStatusUI(currentAgentStatus);
       } else {
         renderLeadCard();
         tickStatusTimer();
+        tickCallTimer();
       }
     }
 
@@ -1132,6 +1194,7 @@
       renderStatusStrip();
       renderLeadCard();
       tickStatusTimer();
+      tickCallTimer();
     }
 
     function renderStatusStrip() {
