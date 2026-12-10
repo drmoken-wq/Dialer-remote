@@ -132,6 +132,13 @@
       border-color: #22c55e;
       box-shadow: 0 4px 16px rgba(34, 197, 94, 0.22);
     }
+    .lead-card.viewing {
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .lead-card.on-call .lead-badge {
+      background: rgba(34, 197, 94, 0.22);
+      color: #4ade80;
+    }
     .lead-card.waiting .lead-name { color: #94a3b8; font-size: 14.5px; }
     .lead-card.waiting .lead-badge { background: rgba(148, 163, 184, 0.15); color: #94a3b8; }
     .lead-last-note {
@@ -538,6 +545,57 @@
         box-shadow: none;
       }
     }
+
+    .timer-pill {
+      display: inline-block;
+      margin-left: 8px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #fff;
+      vertical-align: middle;
+    }
+    .hdr-timer {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 800;
+      margin-left: 4px;
+      padding-left: 6px;
+      border-left: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .lead-status-timer-box {
+      display: none;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      text-align: center;
+    }
+    .lead-status-timer-box.show { display: block; }
+    .lead-status-timer-box.is-emerg {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+    .lead-status-timer-lbl {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #fcd34d;
+    }
+    .lead-status-timer-box.is-emerg .lead-status-timer-lbl { color: #fca5a5; }
+    .lead-status-timer-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 22px;
+      font-weight: 800;
+      color: #fff;
+      margin-top: 2px;
+    }
   </style>
 </head>
 <body>
@@ -578,6 +636,10 @@
         <div class="lead-addr" id="leadAddr"></div>
         <div class="lead-meta" id="leadMeta"></div>
         <div class="lead-last-note" id="leadLastNote"></div>
+        <div class="lead-status-timer-box" id="leadStatusTimerBox">
+          <div class="lead-status-timer-lbl" id="leadStatusTimerLbl">Break Duration</div>
+          <div class="lead-status-timer-val" id="leadStatusTimerVal">00:00</div>
+        </div>
       </div>
 
       <!-- Shift Report Stats Card -->
@@ -671,6 +733,120 @@
     let isCallActive = false;
     let activeProfile = null;
     let lastProfile = null;
+    let statusStartTime = null;
+    let statusClockInterval = null;
+
+    function formatElapsed(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const hrs = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      const pad = (n) => String(n).padStart(2, '0');
+      return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+    }
+
+    function isPausedOrBreakStatus(st) {
+      if (!st) return false;
+      const l = st.trim().toLowerCase();
+      if (!l || l === 'ready' || l.includes('logged out') || l.includes('waiting')) return false;
+      return true;
+    }
+
+    function tickStatusTimer() {
+      const valEl = document.getElementById('liveStatusText');
+      const hdrPill = document.getElementById('hdrStatusPill');
+      const box = document.getElementById('leadStatusTimerBox');
+      const boxLbl = document.getElementById('leadStatusTimerLbl');
+      const boxVal = document.getElementById('leadStatusTimerVal');
+
+      if (isCallActive || !isPausedOrBreakStatus(currentAgentStatus) || !statusStartTime) {
+        if (box) box.classList.remove('show');
+        return;
+      }
+
+      const elapsedStr = formatElapsed(Date.now() - statusStartTime);
+      const l = currentAgentStatus.toLowerCase();
+      const isEmerg = l.includes('hold') || l.includes('emerg') || l.includes('tech');
+      const icon = isEmerg ? '🚨' : '🟡';
+
+      // Update Portrait Banner
+      if (valEl) {
+        valEl.innerHTML = `${currentAgentStatus} <span class="timer-pill">⏱ ${elapsedStr}</span>`;
+      }
+
+      // Update Landscape Header Pill
+      if (hdrPill) {
+        hdrPill.innerHTML = `${icon} ${currentAgentStatus}<span class="hdr-timer">${elapsedStr}</span>`;
+      }
+
+      // Update Left Card Timer Box (when waiting / not on active call)
+      if (box && !isCallActive) {
+        box.classList.add('show');
+        box.classList.toggle('is-emerg', isEmerg);
+        if (boxLbl) boxLbl.textContent = `${currentAgentStatus} · Duration`;
+        if (boxVal) boxVal.textContent = elapsedStr;
+      } else if (box) {
+        box.classList.remove('show');
+      }
+    }
+
+    function parseDialerDurationMs(durStr) {
+      if (!durStr) return null;
+      const s = String(durStr).trim().toLowerCase();
+      // Format HH:MM:SS or MM:SS
+      if (s.includes(':')) {
+        const parts = s.split(':').map((x) => parseInt(x, 10) || 0);
+        if (parts.length === 3) return ((parts[0] * 3600) + (parts[1] * 60) + parts[2]) * 1000;
+        if (parts.length === 2) return ((parts[0] * 60) + parts[1]) * 1000;
+      }
+      // Format like "8s", "1m 25s", "1h 2m 5s"
+      let totalSec = 0;
+      let matched = false;
+      const hM = s.match(/(\d+)\s*h/);
+      const mM = s.match(/(\d+)\s*m/);
+      const sM = s.match(/(\d+)\s*s/);
+      if (hM) { totalSec += parseInt(hM[1], 10) * 3600; matched = true; }
+      if (mM) { totalSec += parseInt(mM[1], 10) * 60; matched = true; }
+      if (sM) { totalSec += parseInt(sM[1], 10); matched = true; }
+      if (matched) return totalSec * 1000;
+      return null;
+    }
+
+    function syncStatusTimer(newStatus, dialerDurationStr = '') {
+      if (!isPausedOrBreakStatus(newStatus)) {
+        statusStartTime = null;
+        localStorage.removeItem('rm_status_name');
+        localStorage.removeItem('rm_status_since');
+        if (statusClockInterval) {
+          clearInterval(statusClockInterval);
+          statusClockInterval = null;
+        }
+        return;
+      }
+
+      const dialerMs = parseDialerDurationMs(dialerDurationStr);
+      if (dialerMs !== null) {
+        // Lock timer directly to ReadyMode's live "Total duration" counter
+        statusStartTime = Date.now() - dialerMs;
+        localStorage.setItem('rm_status_name', newStatus.trim());
+        localStorage.setItem('rm_status_since', String(statusStartTime));
+      } else {
+        const savedName = localStorage.getItem('rm_status_name') || '';
+        const savedSince = Number(localStorage.getItem('rm_status_since') || 0);
+        if (savedName.toLowerCase() === newStatus.trim().toLowerCase() && savedSince > 0) {
+          statusStartTime = savedSince;
+        } else {
+          statusStartTime = Date.now();
+          localStorage.setItem('rm_status_name', newStatus.trim());
+          localStorage.setItem('rm_status_since', String(statusStartTime));
+        }
+      }
+
+      if (!statusClockInterval) {
+        statusClockInterval = setInterval(tickStatusTimer, 1000);
+      }
+      tickStatusTimer();
+    }
 
     function toggleLandscapeStats() {
       const card = document.getElementById('statsCard');
@@ -691,7 +867,7 @@
       const isLoggedOut = currentAgentStatus.toLowerCase().includes('logged out');
       const p = activeProfile;
 
-      if (isLoggedOut || !isCallActive || !p) {
+      if (isLoggedOut || !p) {
         card.className = 'lead-card waiting';
         nameEl.textContent = '⏳ Waiting for next call…';
         campEl.textContent = 'Waiting';
@@ -706,11 +882,12 @@
         return;
       }
 
-      card.className = 'lead-card on-call';
+      card.className = isCallActive ? 'lead-card on-call' : 'lead-card viewing';
       lastEl.textContent = '';
 
       nameEl.textContent = p.name || 'Unknown Contact';
-      const campBadge = ['📞 LIVE', p.campaign, p.timeZone ? 'TZ ' + p.timeZone : ''].filter(Boolean).join(' · ');
+      const modeTag = isCallActive ? '📞 ON A CALL' : '👤 PROFILE';
+      const campBadge = [modeTag, p.campaign, p.timeZone ? 'TZ ' + p.timeZone : ''].filter(Boolean).join(' · ');
       campEl.textContent = campBadge;
 
       const phoneLine = [p.phone, p.email].filter(Boolean).join('  ·  ');
@@ -740,7 +917,12 @@
 
     function updateCallStateUI(active) {
       isCallActive = !!active;
-      renderLeadCard();
+      if (currentAgentStatus) {
+        updateLiveStatusUI(currentAgentStatus);
+      } else {
+        renderLeadCard();
+        tickStatusTimer();
+      }
     }
 
     function compactTime(str) {
@@ -791,9 +973,10 @@
       return 'c-slate';
     }
 
-    function updateLiveStatusUI(statusText) {
+    function updateLiveStatusUI(statusText, durationText = '') {
       const prev = currentAgentStatus;
       currentAgentStatus = statusText;
+      syncStatusTimer(statusText, durationText);
       const banner = document.getElementById('liveBanner');
       const valEl = document.getElementById('liveStatusText');
       const iconEl = document.getElementById('liveStatusIcon');
@@ -824,6 +1007,12 @@
         if (prev && prev.toLowerCase() !== l) {
           if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
         }
+      } else if (isCallActive) {
+        banner.classList.add('is-ready');
+        hdrPill.classList.add('is-ready');
+        hdrPill.textContent = '📞 On a Call';
+        valEl.textContent = 'On a Call';
+        iconEl.textContent = '📞';
       } else if (l === 'ready') {
         banner.classList.add('is-ready');
         hdrPill.classList.add('is-ready');
@@ -847,6 +1036,7 @@
 
       renderStatusStrip();
       renderLeadCard();
+      tickStatusTimer();
     }
 
     function renderStatusStrip() {
@@ -982,7 +1172,7 @@
         try {
           const data = JSON.parse(new TextDecoder().decode(buf.slice(idx)));
           if (topic.endsWith('/status') && data.status) {
-            updateLiveStatusUI(data.status);
+            updateLiveStatusUI(data.status, data.duration || '');
             return;
           }
           if (topic.endsWith('/stats') && data.stats) {
