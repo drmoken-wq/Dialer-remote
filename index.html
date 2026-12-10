@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0f172a">
+  <title>Dialer Mobile Remote</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      padding: 14px 16px;
+      background: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #334155;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .title { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; }
+    .dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .room-btn {
+      background: #334155;
+      color: #e2e8f0;
+      border: none;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .quick-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 12px 14px 4px;
+    }
+    .q-btn {
+      padding: 14px 10px;
+      border-radius: 12px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .q-btn:active { transform: scale(0.97); background: #334155; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      padding: 12px 14px 30px;
+      flex: 1;
+    }
+    .btn {
+      padding: 18px 12px;
+      border-radius: 14px;
+      border: none;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+      transition: transform 0.08s ease, opacity 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 64px;
+      word-break: break-word;
+    }
+    .btn:active { transform: scale(0.95); opacity: 0.85; }
+    .c-green { background: linear-gradient(135deg, #16a34a, #15803d); }
+    .c-red { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+    .c-amber { background: linear-gradient(135deg, #d97706, #b45309); }
+    .c-blue { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+    .c-purple { background: linear-gradient(135deg, #7c3aed, #6d28d9); }
+    .c-slate { background: linear-gradient(135deg, #475569, #334155); }
+    .c-submit { grid-column: span 2; background: linear-gradient(135deg, #0ea5e9, #0284c7); font-size: 17px; }
+
+    #toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 50;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; }
+
+    /* Setup Modal */
+    #setupModal {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.95);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 20px;
+      width: 100%;
+      max-width: 380px;
+    }
+    .card h2 { margin: 0 0 8px; font-size: 18px; }
+    .card p { margin: 0 0 14px; font-size: 13px; color: #94a3b8; line-height: 1.4; }
+    .card input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 16px;
+      font-family: monospace;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    .card button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: none;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <span class="dot" id="connDot"></span>
+      <span id="connText">Connecting…</span>
+    </div>
+    <button class="room-btn" id="roomBadge">ROOM: ----</button>
+  </header>
+
+  <div class="quick-bar">
+    <button class="q-btn" onclick="sendCmd('toggleDiscord')">🎧 Discord Deafen</button>
+    <button class="q-btn" onclick="sendCmd('toggleMedia')">⏯️ Pause Media</button>
+  </div>
+
+  <div class="grid" id="btnGrid"></div>
+  <div id="toast">Sent</div>
+
+  <div id="setupModal">
+    <div class="card">
+      <h2>Connect to Chrome</h2>
+      <p>Scan the QR code from the Chrome extension, or type the 8-character Room Code shown in the extension popup:</p>
+      <input type="text" id="roomInput" maxlength="12" placeholder="e.g. A7K9P2QX">
+      <button onclick="saveRoomFromModal()">Connect Remote</button>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_BUTTONS = [
+      'Interested', 'Not interested', 'Voicemail', 'Callback',
+      'Not Available', 'Dead Call', 'Do Not Call', 'Wrong Number',
+      'Duplicate Lead', 'Unqualified Lead', 'Business Number',
+      'Foreign Language Speaker', 'Buyer Lead', 'Submit lead'
+    ];
+
+    const params = new URLSearchParams(location.search);
+    let roomCode = (params.get('room') || localStorage.getItem('rm_room') || '').trim().toUpperCase();
+    const urlBtns = params.get('btns');
+    if (roomCode) localStorage.setItem('rm_room', roomCode);
+    if (urlBtns) localStorage.setItem('rm_btns', urlBtns);
+
+    const rawBtns = urlBtns || localStorage.getItem('rm_btns') || '';
+    const buttons = rawBtns
+      ? rawBtns.split(',').map((s) => s.trim()).filter(Boolean)
+      : DEFAULT_BUTTONS;
+
+    function getBtnColorClass(label) {
+      const l = label.toLowerCase();
+      if (l.includes('submit')) return 'c-submit';
+      if (l.includes('interested') && !l.includes('not')) return 'c-green';
+      if (l.includes('buyer')) return 'c-green';
+      if (l.includes('do not call') || l.includes('dnc') || l.includes('not interested') || l.includes('wrong') || l.includes('dead')) return 'c-red';
+      if (l.includes('callback') || l.includes('voicemail') || l.includes('not available')) return 'c-amber';
+      if (l.includes('foreign') || l.includes('business')) return 'c-purple';
+      return 'c-slate';
+    }
+
+    function renderButtons() {
+      const grid = document.getElementById('btnGrid');
+      grid.innerHTML = '';
+      buttons.forEach((label) => {
+        const b = document.createElement('button');
+        b.className = 'btn ' + getBtnColorClass(label);
+        b.textContent = label;
+        b.onclick = () => sendCmd('clickButton', label);
+        grid.appendChild(b);
+      });
+    }
+
+    let toastTimer = null;
+    function showToast(text, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = text;
+      el.style.borderColor = isError ? '#ef4444' : '#22c55e';
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    // Minimal MQTT over WebSocket client
+    let ws = null;
+    let pingTimer = null;
+    const pending = new Map();
+
+    function encodeStr(str) {
+      const enc = new TextEncoder().encode(str);
+      const out = new Uint8Array(2 + enc.length);
+      out[0] = (enc.length >> 8) & 0xff;
+      out[1] = enc.length & 0xff;
+      out.set(enc, 2);
+      return out;
+    }
+    function concat(...arrs) {
+      const total = arrs.reduce((s, a) => s + a.length, 0);
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (const a of arrs) { out.set(a, off); off += a.length; }
+      return out;
+    }
+    function encodeVarLen(len) {
+      const bytes = [];
+      do {
+        let d = len % 128;
+        len = Math.floor(len / 128);
+        if (len > 0) d |= 128;
+        bytes.push(d);
+      } while (len > 0);
+      return new Uint8Array(bytes);
+    }
+    function connectPacket(cid) {
+      const p = encodeStr('MQTT');
+      const h = new Uint8Array([4, 2, 0, 60]);
+      const id = encodeStr(cid);
+      return concat(new Uint8Array([0x10]), encodeVarLen(p.length + h.length + id.length), p, h, id);
+    }
+    function subPacket(pid, topic) {
+      const t = encodeStr(topic);
+      return concat(new Uint8Array([0x82]), encodeVarLen(2 + t.length + 1), new Uint8Array([(pid >> 8) & 0xff, pid & 0xff]), t, new Uint8Array([0]));
+    }
+    function pubPacket(topic, msg) {
+      const t = encodeStr(topic);
+      const m = new TextEncoder().encode(msg);
+      return concat(new Uint8Array([0x30]), encodeVarLen(t.length + m.length), t, m);
+    }
+
+    function setConn(live) {
+      document.getElementById('connDot').className = live ? 'dot live' : 'dot';
+      document.getElementById('connText').textContent = live ? 'Connected' : 'Reconnecting…';
+    }
+
+    function connectRelay() {
+      if (!roomCode) {
+        document.getElementById('setupModal').style.display = 'flex';
+        return;
+      }
+      document.getElementById('roomBadge').textContent = 'ROOM: ' + roomCode;
+      if (ws) { try { ws.close(); } catch (e) {} }
+      clearInterval(pingTimer);
+
+      const ackTopic = `rm-dialer-remote/${roomCode}/ack`;
+      ws = new WebSocket('wss://broker.emqx.io:8084/mqtt', 'mqtt');
+      ws.binaryType = 'arraybuffer';
+
+      ws.onopen = () => {
+        ws.send(connectPacket('mob_' + Math.random().toString(36).slice(2, 10)));
+        setTimeout(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(subPacket(1, ackTopic));
+            setConn(true);
+          }
+        }, 250);
+        pingTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) ws.send(new Uint8Array([0xc0, 0x00]));
+        }, 25000);
+      };
+
+      ws.onmessage = (ev) => {
+        const buf = new Uint8Array(ev.data);
+        if ((buf[0] & 0xf0) !== 0x30) return;
+        let idx = 1, mult = 1, rem = 0, b;
+        do { b = buf[idx++]; rem += (b & 127) * mult; mult *= 128; } while ((b & 128) !== 0);
+        const tLen = (buf[idx] << 8) | buf[idx + 1];
+        idx += 2 + tLen;
+        try {
+          const ack = JSON.parse(new TextDecoder().decode(buf.slice(idx)));
+          const label = pending.get(ack.id);
+          if (label) {
+            pending.delete(ack.id);
+            if (ack.ok) {
+              if (navigator.vibrate) navigator.vibrate(40);
+              showToast('✓ Clicked: ' + label);
+            } else {
+              showToast('⚠ Not found on dialer: ' + label, true);
+            }
+          }
+        } catch (e) {}
+      };
+
+      ws.onclose = () => {
+        setConn(false);
+        setTimeout(connectRelay, 2500);
+      };
+      ws.onerror = () => { try { ws.close(); } catch (e) {} };
+    }
+
+    function sendCmd(action, label = '') {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        showToast('Not connected yet…', true);
+        return;
+      }
+      if (navigator.vibrate) navigator.vibrate(20);
+      const id = Math.random().toString(36).slice(2, 8);
+      pending.set(id, label || action);
+      setTimeout(() => pending.delete(id), 4000);
+
+      const cmdTopic = `rm-dialer-remote/${roomCode}/cmd`;
+      const payload = JSON.stringify({ id, action, label });
+      ws.send(pubPacket(cmdTopic, payload));
+      showToast('Sending: ' + (label || action) + '…');
+    }
+
+    document.getElementById('roomBadge').onclick = () => {
+      document.getElementById('roomInput').value = roomCode;
+      document.getElementById('setupModal').style.display = 'flex';
+    };
+
+    function saveRoomFromModal() {
+      const val = document.getElementById('roomInput').value.trim().toUpperCase();
+      if (!val) return;
+      roomCode = val;
+      localStorage.setItem('rm_room', roomCode);
+      document.getElementById('setupModal').style.display = 'none';
+      connectRelay();
+    }
+
+    renderButtons();
+    connectRelay();
+  </script>
+</body>
+</html>
