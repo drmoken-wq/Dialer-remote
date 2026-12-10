@@ -596,6 +596,34 @@
       color: #fff;
       margin-top: 2px;
     }
+
+    .speak-word {
+      cursor: pointer;
+      border-bottom: 1px dotted rgba(148, 163, 184, 0.45);
+      border-radius: 4px;
+      padding: 0 2px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .speak-word:active {
+      background: rgba(56, 189, 248, 0.3);
+      color: #fff;
+    }
+    .speak-all-btn {
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #7dd3fc;
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .speak-all-btn:active {
+      background: #2563eb;
+      color: #fff;
+    }
   </style>
 </head>
 <body>
@@ -885,7 +913,45 @@
       card.className = isCallActive ? 'lead-card on-call' : 'lead-card viewing';
       lastEl.textContent = '';
 
-      nameEl.textContent = p.name || 'Unknown Contact';
+      function makeSpeakableWords(container, text) {
+        container.innerHTML = '';
+        const str = String(text || '').trim();
+        if (!str) return;
+        str.split(/(\s+)/).forEach((part) => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) {
+            container.appendChild(document.createTextNode(part));
+            return;
+          }
+          const cleanWord = part.replace(/^[,.;:!?()\[\]"']+|[,.;:!?()\[\]"']+$/g, '');
+          if (!cleanWord || /^\d+$/.test(cleanWord)) {
+            container.appendChild(document.createTextNode(part));
+            return;
+          }
+          const span = document.createElement('span');
+          span.className = 'speak-word';
+          span.textContent = part;
+          span.title = 'Tap to pronounce on PC';
+          span.onclick = (e) => {
+            e.stopPropagation();
+            sendCmd('speakText', cleanWord);
+          };
+          container.appendChild(span);
+        });
+      }
+
+      const fullNameStr = p.name || 'Unknown Contact';
+      makeSpeakableWords(nameEl, fullNameStr);
+      const speakNameBtn = document.createElement('button');
+      speakNameBtn.className = 'speak-all-btn';
+      speakNameBtn.textContent = '🔊';
+      speakNameBtn.title = 'Pronounce full name on PC';
+      speakNameBtn.onclick = (e) => {
+        e.stopPropagation();
+        sendCmd('speakText', fullNameStr);
+      };
+      nameEl.appendChild(speakNameBtn);
+
       const modeTag = isCallActive ? '📞 ON A CALL' : '👤 PROFILE';
       const campBadge = [modeTag, p.campaign, p.timeZone ? 'TZ ' + p.timeZone : ''].filter(Boolean).join(' · ');
       campEl.textContent = campBadge;
@@ -894,19 +960,30 @@
       phoneEl.textContent = phoneLine || 'No phone number';
 
       const cityStateZip = [p.city, [p.state, p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-      addrEl.textContent = [p.address, cityStateZip].filter(Boolean).join(' — ');
+      const fullAddrStr = [p.address, cityStateZip].filter(Boolean).join(' — ');
+      makeSpeakableWords(addrEl, fullAddrStr);
 
       metaEl.innerHTML = '';
-      const tags = [];
-      if (p.county) tags.push('County: ' + p.county);
-      if (p.apn) tags.push('APN: ' + p.apn);
-      if (p.size) tags.push('Size: ' + p.size);
-      tags.forEach((t) => {
+      if (p.county) {
         const sp = document.createElement('span');
         sp.className = 'lead-tag';
-        sp.textContent = t;
+        sp.style.cursor = 'pointer';
+        sp.textContent = '🔊 County: ' + p.county;
+        sp.onclick = () => sendCmd('speakText', p.county);
         metaEl.appendChild(sp);
-      });
+      }
+      if (p.apn) {
+        const sp = document.createElement('span');
+        sp.className = 'lead-tag';
+        sp.textContent = 'APN: ' + p.apn;
+        metaEl.appendChild(sp);
+      }
+      if (p.size) {
+        const sp = document.createElement('span');
+        sp.className = 'lead-tag';
+        sp.textContent = 'Size: ' + p.size;
+        metaEl.appendChild(sp);
+      }
     }
 
     function updateProfileUI(p) {
@@ -1194,6 +1271,8 @@
               if (navigator.vibrate) navigator.vibrate(40);
               if (info.action === 'refreshStats') {
                 showToast('✓ Report synced');
+              } else if (info.action === 'speakText') {
+                showToast('🔊 Spoke on PC: ' + info.label);
               } else {
                 showToast(info.action === 'selectStatus' ? '✓ Status: ' + info.label : '✓ Clicked: ' + info.label);
               }
