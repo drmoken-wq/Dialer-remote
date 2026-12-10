@@ -963,6 +963,24 @@
       const fullAddrStr = [p.address, cityStateZip].filter(Boolean).join(' — ');
       makeSpeakableWords(addrEl, fullAddrStr);
 
+      if (p.address) {
+        const streetOnly = String(p.address)
+          .replace(/^\s*\d+[a-zA-Z0-9\-\/]*\s+/, '')
+          .replace(/\b(?:apt|unit|ste|suite|lot|#)\s*[a-zA-Z0-9\-]+$/i, '')
+          .trim();
+        if (streetOnly) {
+          const speakAddrBtn = document.createElement('button');
+          speakAddrBtn.className = 'speak-all-btn';
+          speakAddrBtn.textContent = '🔊';
+          speakAddrBtn.title = 'Pronounce street name on PC';
+          speakAddrBtn.onclick = (e) => {
+            e.stopPropagation();
+            sendCmd('speakText', streetOnly);
+          };
+          addrEl.appendChild(speakAddrBtn);
+        }
+      }
+
       metaEl.innerHTML = '';
       if (p.county) {
         const sp = document.createElement('span');
