@@ -48,7 +48,6 @@
     .hdr-status-pill.is-hold { background: rgba(220, 38, 38, 0.3); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.6); }
 
     .stats-toggle-btn {
-      display: none;
       background: #334155;
       color: #e2e8f0;
       border: 1px solid #475569;
@@ -200,12 +199,14 @@
 
     /* Shift Report Stats Card */
     .stats-card {
+      display: none;
       margin: 6px 14px 2px;
       padding: 10px 12px;
       border-radius: 12px;
       background: #1e293b;
       border: 1px solid #334155;
     }
+    .stats-card.open { display: block; }
     .stats-header {
       display: flex;
       align-items: center;
@@ -449,9 +450,7 @@
       /* Hide big status banner in landscape (merged into header pill!) */
       .live-banner { display: none !important; }
 
-      /* Hide stats card by default in landscape unless toggled via header button */
-      .stats-card { display: none; padding: 8px 10px; border-radius: 12px; }
-      .stats-card.land-open { display: block; }
+      .stats-card { padding: 8px 10px; border-radius: 12px; }
       .stats-header { margin-bottom: 6px; }
       .stats-grid { gap: 5px; }
       .stat-box { padding: 5px 4px; }
@@ -1311,8 +1310,11 @@
     function toggleLandscapeStats() {
       const card = document.getElementById('statsCard');
       const btn = document.getElementById('statsToggleBtn');
-      const isOpen = card.classList.toggle('land-open');
+      const isOpen = card.classList.toggle('open');
       btn.classList.toggle('active', isOpen);
+      if (isOpen) {
+        sendCmd('refreshStats', 'Refresh Report');
+      }
     }
 
     function renderLeadCard() {
