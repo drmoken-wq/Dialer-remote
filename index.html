@@ -511,6 +511,21 @@
       font-size: 16.5px;
       color: #93c5fd;
     }
+    .info-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .info-val.highlight {
+      font-size: 17px;
+      font-weight: 800;
+      color: #34d399;
+    }
+    .info-val.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px;
+      color: #cbd5e1;
+    }
 
     .waiting-state {
       flex: 1;
@@ -734,6 +749,31 @@
               </div>
             </div>
             <div id="leadAddress" class="info-val">—</div>
+          </div>
+
+          <div class="info-grid-2">
+            <div class="info-block">
+              <div class="info-hdr">
+                <span class="field-lbl">County</span>
+                <button class="act-chip" onclick="copyField('county')" title="Copy County">📋</button>
+              </div>
+              <div id="leadCounty" class="info-val">—</div>
+            </div>
+            <div class="info-block">
+              <div class="info-hdr">
+                <span class="field-lbl">Lot Size</span>
+                <button class="act-chip" onclick="copyField('size')" title="Copy Size">📋</button>
+              </div>
+              <div id="leadSize" class="info-val highlight">—</div>
+            </div>
+          </div>
+
+          <div id="leadApnWrap" class="info-block" style="display:none;">
+            <div class="info-hdr">
+              <span class="field-lbl">APN / Parcel</span>
+              <button class="act-chip" onclick="copyField('apn')">📋 Copy</button>
+            </div>
+            <div id="leadApn" class="info-val mono">—</div>
           </div>
 
           <div id="leadExtraWrap" class="info-block" style="display:none;">
@@ -979,8 +1019,20 @@
         waitView.style.display = 'none';
         document.getElementById('leadName').textContent = currentProfile.name || 'Unknown Lead';
         document.getElementById('leadPhone').textContent = currentProfile.phone || '—';
-        document.getElementById('leadAddress').textContent = currentProfile.address || '—';
-        const extras = [currentProfile.campaign, currentProfile.city, currentProfile.state, currentProfile.notes].filter(Boolean).join(' • ');
+        const fullAddr = [currentProfile.address, currentProfile.city, currentProfile.state, currentProfile.zip].filter(Boolean).join(', ');
+        document.getElementById('leadAddress').textContent = fullAddr || '—';
+        document.getElementById('leadCounty').textContent = currentProfile.county || '—';
+        document.getElementById('leadSize').textContent = currentProfile.size || '—';
+
+        const apnWrap = document.getElementById('leadApnWrap');
+        if (currentProfile.apn) {
+          apnWrap.style.display = 'block';
+          document.getElementById('leadApn').textContent = currentProfile.apn;
+        } else {
+          apnWrap.style.display = 'none';
+        }
+
+        const extras = [currentProfile.campaign, currentProfile.timeZone ? 'TZ: ' + currentProfile.timeZone : '', currentProfile.notes].filter(Boolean).join(' • ');
         const extraWrap = document.getElementById('leadExtraWrap');
         if (extras) {
           extraWrap.style.display = 'block';
