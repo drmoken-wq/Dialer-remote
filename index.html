@@ -1001,7 +1001,8 @@
       } else {
         card.classList.remove('on-call');
         badge.className = 'call-badge';
-        badge.textContent = '⏳ Waiting';
+        const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
+        badge.textContent = hasLead ? '📋 Profile Open' : '⏳ Waiting';
         clearInterval(timerInt);
         callStartTs = 0;
         timerEl.textContent = '00:00';
@@ -1013,8 +1014,13 @@
       const leadView = document.getElementById('leadView');
       const waitView = document.getElementById('waitingView');
       const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
+      if (!callActive) {
+        const badge = document.getElementById('callBadge');
+        badge.className = 'call-badge';
+        badge.textContent = hasLead ? '📋 Profile Open' : '⏳ Waiting';
+      }
 
-      if (callActive && hasLead) {
+      if (hasLead) {
         leadView.style.display = 'flex';
         waitView.style.display = 'none';
         document.getElementById('leadName').textContent = currentProfile.name || 'Unknown Lead';
