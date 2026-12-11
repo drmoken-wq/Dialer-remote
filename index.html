@@ -439,6 +439,9 @@
       .hdr-status-pill { display: inline-block; padding: 3px 8px; font-size: 11px; }
       .stats-toggle-btn { display: inline-block; padding: 3px 8px; font-size: 11px; }
       .mv-toggle-btn { padding: 3px 8px; font-size: 11px; }
+      .logs-toggle-btn { padding: 3px 8px; font-size: 11px; }
+      .logs-card { padding: 8px 10px; border-radius: 12px; overflow-y: auto; max-height: 55%; }
+      .logs-list { max-height: 160px; }
       .mv-card { padding: 8px 10px; border-radius: 12px; overflow-y: auto; max-height: 48%; }
       .mv-price-box .p-val { font-size: 13px; }
       .room-btn { padding: 3px 7px; font-size: 11px; }
@@ -727,6 +730,99 @@
       font-weight: 700;
       margin-left: 6px;
     }
+
+    .logs-toggle-btn {
+      background: #334155;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .logs-toggle-btn.active {
+      background: #7c3aed;
+      border-color: #a78bfa;
+      color: #fff;
+    }
+    .logs-card {
+      display: none;
+      margin: 6px 14px 2px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #131c31;
+      border: 1px solid rgba(167, 139, 250, 0.35);
+    }
+    .logs-card.open { display: block; }
+    .logs-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    .log-row {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 9px;
+      padding: 7px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .log-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .log-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .log-sub {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 3px;
+      font-size: 10.5px;
+      color: #94a3b8;
+    }
+    .log-dispo {
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: #1e293b;
+      color: #cbd5e1;
+    }
+    .log-dispo.d-green { background: rgba(22, 163, 74, 0.22); color: #4ade80; }
+    .log-dispo.d-red { background: rgba(220, 38, 38, 0.22); color: #fca5a5; }
+    .log-dispo.d-amber { background: rgba(217, 119, 6, 0.22); color: #fcd34d; }
+    .log-actions {
+      display: flex;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .log-btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .log-btn:active { transform: scale(0.94); }
+    .log-btn.play { border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; }
+    .log-btn.open-p { border-color: rgba(167, 139, 250, 0.45); color: #c4b5fd; }
   </style>
 </head>
 <body>
@@ -737,6 +833,7 @@
     </div>
     <div class="hdr-right">
       <span class="hdr-status-pill" id="hdrStatusPill">Waiting…</span>
+      <button class="logs-toggle-btn" id="logsToggleBtn" onclick="toggleLogsPanel()">📋 Logs</button>
       <button class="mv-toggle-btn" id="mvToggleBtn" onclick="toggleMvPanel()">🏠 MV</button>
       <button class="stats-toggle-btn" id="statsToggleBtn" onclick="toggleLandscapeStats()">📊 Stats</button>
       <button class="room-btn" id="roomBadge">ROOM: ----</button>
@@ -774,6 +871,21 @@
         </div>
       </div>
 
+
+
+      <!-- Live Call Logs Card -->
+      <div class="logs-card" id="logsCard">
+        <div class="mv-header">
+          <span class="mv-title" style="color:#c4b5fd;">📋 Call Logs</span>
+          <div style="display:flex;gap:5px;">
+            <button class="stats-refresh" onclick="sendCmd('stopAudio', 'Stop Recording')">⏹ Stop</button>
+            <button class="stats-refresh" onclick="sendCmd('refreshLogs', 'Call Logs')">↻ Sync</button>
+          </div>
+        </div>
+        <div class="logs-list" id="logsList">
+          <div class="mv-empty">Open Call Log Report on PC or press <b>Sync</b>…</div>
+        </div>
+      </div>
 
       <!-- Raven Market Value Live Card -->
       <div class="mv-card" id="mvCard">
@@ -1045,6 +1157,96 @@
       tickStatusTimer();
     }
 
+
+
+    let activeLogs = [];
+
+    function toggleLogsPanel() {
+      const card = document.getElementById('logsCard');
+      const btn = document.getElementById('logsToggleBtn');
+      const isOpen = card.classList.toggle('open');
+      btn.classList.toggle('active', isOpen);
+      if (isOpen) {
+        sendCmd('refreshLogs', 'Call Logs');
+      }
+    }
+
+    function getDispoBadgeClass(dispo) {
+      const l = String(dispo || '').toLowerCase();
+      if ((l.includes('interested') && !l.includes('not')) || l.includes('buyer')) return 'd-green';
+      if (l.includes('dead') || l.includes('not interested') || l.includes('dnc') || l.includes('do not call') || l.includes('wrong')) return 'd-red';
+      if (l.includes('voicemail') || l.includes('callback') || l.includes('not available')) return 'd-amber';
+      return '';
+    }
+
+    function updateLogsUI(logs) {
+      activeLogs = Array.isArray(logs) ? logs : [];
+      const listEl = document.getElementById('logsList');
+      if (!listEl) return;
+      if (!activeLogs.length) {
+        listEl.innerHTML = '<div class="mv-empty">No call logs found. Make sure Call Log Report is open on ReadyMode.</div>';
+        return;
+      }
+
+      listEl.innerHTML = '';
+      activeLogs.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'log-row';
+
+        const info = document.createElement('div');
+        info.className = 'log-info';
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'log-name';
+        nameEl.textContent = item.name || 'Unknown';
+
+        const sub = document.createElement('div');
+        sub.className = 'log-sub';
+
+        const dispoEl = document.createElement('span');
+        dispoEl.className = 'log-dispo ' + getDispoBadgeClass(item.dispo);
+        dispoEl.textContent = item.dispo || 'No Dispo';
+        sub.appendChild(dispoEl);
+
+        if (item.duration) {
+          const durEl = document.createElement('span');
+          durEl.textContent = '⏱ ' + item.duration;
+          sub.appendChild(durEl);
+        }
+        if (item.time) {
+          const tEl = document.createElement('span');
+          tEl.textContent = item.time;
+          sub.appendChild(tEl);
+        }
+
+        info.appendChild(nameEl);
+        info.appendChild(sub);
+
+        const actions = document.createElement('div');
+        actions.className = 'log-actions';
+
+        const payload = JSON.stringify({ idx: typeof item.idx === 'number' ? item.idx : idx, time: item.time || '', name: item.name || '' });
+
+        const playBtn = document.createElement('button');
+        playBtn.className = 'log-btn play';
+        playBtn.textContent = '▶ / ⏸';
+        playBtn.title = 'Play / Pause recording on PC';
+        playBtn.onclick = () => sendCmd('playLog', payload);
+
+        const openBtn = document.createElement('button');
+        openBtn.className = 'log-btn open-p';
+        openBtn.textContent = '👤 Open';
+        openBtn.title = 'Open profile on PC';
+        openBtn.onclick = () => sendCmd('openLog', payload);
+
+        actions.appendChild(playBtn);
+        actions.appendChild(openBtn);
+
+        row.appendChild(info);
+        row.appendChild(actions);
+        listEl.appendChild(row);
+      });
+    }
 
     let activeMv = null;
 
@@ -1474,6 +1676,7 @@
       const profileTopic = `rm-dialer-remote/${roomCode}/profile`;
       const callTopic = `rm-dialer-remote/${roomCode}/call`;
       const mvTopic = `rm-dialer-remote/${roomCode}/mv`;
+      const logsTopic = `rm-dialer-remote/${roomCode}/logs`;
       const cmdTopic = `rm-dialer-remote/${roomCode}/cmd`;
 
       ws = new WebSocket('wss://broker.emqx.io:8084/mqtt', 'mqtt');
@@ -1489,6 +1692,7 @@
             ws.send(subPacket(4, profileTopic));
             ws.send(subPacket(5, callTopic));
             ws.send(subPacket(6, mvTopic));
+            ws.send(subPacket(7, logsTopic));
             setConn(true);
             ws.send(pubPacket(cmdTopic, JSON.stringify({ action: 'requestStatus' })));
           }
@@ -1528,6 +1732,10 @@
             updateMvUI(data.mv || null);
             return;
           }
+          if (topic.endsWith('/logs')) {
+            updateLogsUI(data.logs || []);
+            return;
+          }
           const info = pending.get(data.id);
           if (info) {
             pending.delete(data.id);
@@ -1537,6 +1745,14 @@
                 showToast('✓ Report synced');
               } else if (info.action === 'refreshMV') {
                 showToast('🏠 Market Value synced');
+              } else if (info.action === 'refreshLogs') {
+                showToast('📋 Call Logs synced');
+              } else if (info.action === 'playLog') {
+                showToast('▶ Toggled recording on PC');
+              } else if (info.action === 'stopAudio') {
+                showToast('⏹ Stopped recording on PC');
+              } else if (info.action === 'openLog') {
+                showToast('👤 Opened profile on PC');
               } else if (info.action === 'speakText') {
                 showToast('🔊 Spoke on PC: ' + info.label);
               } else {
