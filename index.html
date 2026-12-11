@@ -712,7 +712,10 @@
     <aside class="panel-profile">
       <div id="profileCard" class="profile-card">
         <div class="call-header">
-          <div id="callBadge" class="call-badge">⏳ Waiting</div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div id="callBadge" class="call-badge">⏳ Waiting</div>
+            <button id="closeProfileBtn" class="act-chip" style="display:none;border-color:rgba(239,68,68,0.5);color:#fca5a5;" onclick="sendCmd('closeProfile', ''); showToast('✕ Closing profile...');" title="Close open profile tab on ReadyMode">✕ Close</button>
+          </div>
           <div id="callTimer" class="call-timer">00:00</div>
         </div>
 
@@ -806,10 +809,13 @@
   <!-- LOGS MODAL -->
   <div id="modal-logs" class="modal-backdrop" onclick="if(event.target===this) closeModals()">
     <div class="modal-box">
-      <div class="modal-hdr">
+      <div class="modal-hdr" style="flex-wrap:wrap;gap:8px;">
         <span class="modal-title">📋 Recent Call Logs</span>
-        <div class="modal-actions">
-          <button class="mini-btn danger" onclick="sendCmd('stopAudio', '')">⏹ Stop Audio</button>
+        <div class="modal-actions" style="flex-wrap:wrap;">
+          <button class="mini-btn" onclick="sendCmd('pauseAudio', ''); showToast('⏯ Toggled Pause/Resume');">⏯ Pause</button>
+          <button class="mini-btn danger" onclick="sendCmd('stopAudio', ''); showToast('⏹ Stopped Audio');">⏹ Stop</button>
+          <button class="mini-btn" onclick="saveCurrentAudio()">💾 Save Audio</button>
+          <button class="mini-btn danger" onclick="sendCmd('closeProfile', ''); showToast('✕ Closing profile...');">✕ Close Profile</button>
           <button class="mini-btn" onclick="sendCmd('refreshLogs', '')">↻ Sync</button>
           <button class="mini-btn" onclick="closeModals()">✕</button>
         </div>
@@ -982,7 +988,20 @@
       return `${m}:${s}`;
     }
 
-    function updateCallUI(active) {
+    let lastPlayedLogName = 'call-recording';
+
+    function playLogItem(payloadStr, logName) {
+      lastPlayedLogName = logName || 'call-recording';
+      sendCmd('playLog', payloadStr);
+      showToast('▶ Playing: ' + lastPlayedLogName);
+    }
+
+    function saveCurrentAudio() {
+      sendCmd('saveAudio', lastPlayedLogName);
+      showToast('💾 Saving audio...');
+    }
+
+    function updateCallUI(active, ts) {
       callActive = !!active;
       const card = document.getElementById('profileCard');
       const badge = document.getElementById('callBadge');
@@ -992,7 +1011,10 @@
         card.classList.add('on-call');
         badge.className = 'call-badge live';
         badge.innerHTML = '<span class="pulse"></span> ON A CALL';
-        if (!callStartTs) callStartTs = Date.now();
+        if (!callStartTs) {
+          const now = Date.now();
+          callStartTs = (ts && Math.abs(now - ts) < 600000) ? Math.min(ts, now) : now;
+        }
         clearInterval(timerInt);
         timerInt = setInterval(() => {
           timerEl.textContent = fmtTimer(Math.floor((Date.now() - callStartTs) / 1000));
@@ -1019,6 +1041,9 @@
         badge.className = 'call-badge';
         badge.textContent = hasLead ? '📋 Profile Open' : '⏳ Waiting';
       }
+
+      const closeBtn = document.getElementById('closeProfileBtn');
+      if (closeBtn) closeBtn.style.display = hasLead ? 'inline-flex' : 'none';
 
       if (hasLead) {
         leadView.style.display = 'flex';
@@ -1099,7 +1124,7 @@
             <div class="log-sub">${escapeHtml([log.time, log.dispo, log.duration].filter(Boolean).join(' • '))}</div>
           </div>
           <div class="log-btns">
-            <button class="mini-btn" onclick='sendCmd("playLog", ${JSON.stringify(payload)})'>▶ Play</button>
+            <button class="mini-btn" onclick='playLogItem(${JSON.stringify(payload)}, ${JSON.stringify(log.name || "call-recording")})'>▶ Play</button>
             <button class="mini-btn" onclick='sendCmd("openLog", ${JSON.stringify(payload)})'>👤 Open</button>
           </div>
         `;
@@ -1210,7 +1235,7 @@
           if (sub === 'status') {
             updateStatusUI(data.status, data.duration, data.locked);
           } else if (sub === 'call') {
-            updateCallUI(data.callActive);
+            updateCallUI(data.callActive, data.ts);
           } else if (sub === 'profile') {
             if (data.profile && (data.profile.name || data.profile.phone)) lastProfile = data.profile;
             currentProfile = data.profile || null;
