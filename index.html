@@ -1024,10 +1024,10 @@
       }
     }
 
-    function syncCallTimer(active) {
+    function syncCallTimer(active, startedAt = null) {
+      localStorage.removeItem('rm_call_since');
       if (!active) {
         callStartTime = null;
-        localStorage.removeItem('rm_call_since');
         if (callClockInterval) {
           clearInterval(callClockInterval);
           callClockInterval = null;
@@ -1035,15 +1035,10 @@
         return;
       }
 
-      if (!callStartTime) {
-        const saved = Number(localStorage.getItem('rm_call_since') || 0);
-        // Only reuse saved call start if it's recent (< 3 hours)
-        if (saved > 0 && (Date.now() - saved) < 3 * 3600 * 1000) {
-          callStartTime = saved;
-        } else {
-          callStartTime = Date.now();
-          localStorage.setItem('rm_call_since', String(callStartTime));
-        }
+      if (startedAt && Number(startedAt) > 0 && Math.abs(Date.now() - Number(startedAt)) < 3 * 3600 * 1000) {
+        callStartTime = Number(startedAt);
+      } else if (!callStartTime) {
+        callStartTime = Date.now();
       }
 
       if (!callClockInterval) {
@@ -1441,19 +1436,26 @@
     }
 
     function updateProfileUI(p) {
+      const prevKey = activeProfile ? `${activeProfile.name || ''}|${activeProfile.phone || ''}` : '';
+      const nextKey = p ? `${p.name || ''}|${p.phone || ''}` : '';
       activeProfile = p || null;
       if (p) lastProfile = p;
+      if (isCallActive && nextKey && prevKey && nextKey !== prevKey) {
+        callStartTime = Date.now();
+        tickCallTimer();
+      }
       renderLeadCard();
     }
 
-    function updateCallStateUI(active) {
+    function updateCallStateUI(active, startedAt = null) {
       const next = !!active;
-      if (!next && isCallActive) {
-        // Call just ended: reset call timer cleanly
+      if (!next) {
+        isCallActive = false;
         syncCallTimer(false);
+      } else {
+        isCallActive = true;
+        syncCallTimer(true, startedAt);
       }
-      isCallActive = next;
-      syncCallTimer(isCallActive);
       if (currentAgentStatus) {
         updateLiveStatusUI(currentAgentStatus);
       } else {
@@ -1514,6 +1516,13 @@
     function updateLiveStatusUI(statusText, durationText = '') {
       const prev = currentAgentStatus;
       currentAgentStatus = statusText;
+      const lowSt = String(statusText || '').trim().toLowerCase();
+      if (lowSt && lowSt !== 'ready' && !lowSt.includes('call') && !lowSt.includes('talk')) {
+        if (isCallActive) {
+          isCallActive = false;
+          syncCallTimer(false);
+        }
+      }
       syncStatusTimer(statusText, durationText);
       const banner = document.getElementById('liveBanner');
       const valEl = document.getElementById('liveStatusText');
@@ -1727,7 +1736,7 @@
             return;
           }
           if (topic.endsWith('/call')) {
-            updateCallStateUI(data.callActive);
+            updateCallStateUI(data.callActive, data.callStartedAt || null);
             return;
           }
           if (topic.endsWith('/mv')) {
