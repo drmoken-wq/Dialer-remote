@@ -848,7 +848,7 @@
       <span id="topStatusPill" class="status-badge">● Ready</span>
     </div>
     <div class="topbar-right">
-      <button id="hotkeyToggle" class="top-btn active-toggle" onclick="toggleHotkeys()" title="Toggle Keyboard Shortcuts (1-9, D, M, S, A)">⌨️ Hotkeys: ON</button>
+      <button id="hotkeyToggle" class="top-btn active-toggle" onclick="toggleHotkeys()" title="Toggle Keyboard Shortcuts (1-9, D, M, S, A, C)">⌨️ Hotkeys: ON</button>
       <button class="top-btn" onclick="openModal('logs')">📋 Logs</button>
       <button class="top-btn" onclick="openModal('mv')">🏠 MV</button>
       <button class="top-btn" onclick="openModal('stats')">📊 Stats</button>
@@ -933,7 +933,10 @@
             <div class="info-block">
               <div class="info-hdr">
                 <span class="field-lbl">County</span>
-                <button class="act-chip" onclick="copyField('county')" title="Copy County">📋</button>
+                <div class="field-actions">
+                  <button class="act-chip" onclick="speakField('county')" title="Speak County (C)">🔊 <span class="kbd">C</span></button>
+                  <button class="act-chip" onclick="copyField('county')" title="Copy County">📋</button>
+                </div>
               </div>
               <div id="leadCounty" class="info-val">—</div>
             </div>
@@ -1411,6 +1414,7 @@
       if (k === 'm') { sendCmd('toggleMedia', ''); showToast('⏯ Toggled Media'); return; }
       if (k === 's') { speakField('name'); return; }
       if (k === 'a') { speakField('address'); return; }
+      if (k === 'c') { speakField('county'); return; }
 
       if (/^[0-9]$/.test(k)) {
         const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
