@@ -874,7 +874,7 @@
 
       <div id="statusStrip" class="status-strip"></div>
 
-      <div class="disp-card">
+      <div id="dispCard" class="disp-card" style="display:none;">
         <div class="section-hdr">
           <span class="section-title">Dispositions</span>
           <span class="disp-hint-desktop" style="font-size:11px;color:var(--text-dim);">Click or press 1–9</span>
@@ -1226,6 +1226,9 @@
       const closeBtn = document.getElementById('closeProfileBtn');
       if (closeBtn) closeBtn.style.display = hasLead ? 'inline-flex' : 'none';
 
+      const dispCard = document.getElementById('dispCard');
+      if (dispCard) dispCard.style.display = hasLead ? 'flex' : 'none';
+
       if (hasLead) {
         leadView.style.display = 'flex';
         waitView.style.display = 'none';
@@ -1410,6 +1413,8 @@
       if (k === 'a') { speakField('address'); return; }
 
       if (/^[0-9]$/.test(k)) {
+        const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
+        if (!hasLead) return;
         const idx = k === '0' ? 9 : parseInt(k, 10) - 1;
         if (dispositions[idx]) {
           const btnEl = document.querySelector(`.disp-btn[data-idx="${idx}"]`);
