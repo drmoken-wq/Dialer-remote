@@ -659,6 +659,138 @@
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ===== MOBILE OPTIMIZATION (< 960px) ===== */
+    @media (max-width: 959px) {
+      .topbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 8px 12px;
+      }
+      .brand-left {
+        justify-content: space-between;
+        width: 100%;
+      }
+      .topbar-right {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        width: 100%;
+      }
+      .topbar-right .top-btn {
+        justify-content: center;
+        padding: 6px 8px;
+        font-size: 12px;
+      }
+      #hotkeyToggle,
+      .kbd,
+      .room-tag,
+      .disp-hint-desktop {
+        display: none !important;
+      }
+
+      .workspace {
+        padding: 10px;
+        gap: 10px;
+      }
+
+      .profile-card {
+        padding: 12px;
+      }
+      .call-header {
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+      }
+      .call-timer {
+        font-size: 18px;
+      }
+      .waiting-state {
+        padding: 8px 4px;
+        gap: 4px;
+      }
+      .waiting-icon {
+        display: none;
+      }
+      .waiting-title {
+        font-size: 14px;
+      }
+      .waiting-sub {
+        display: none;
+      }
+      .last-call-card {
+        margin-top: 8px;
+        padding: 9px 11px;
+      }
+      .lead-name-val {
+        font-size: 20px;
+      }
+      .info-block {
+        padding: 10px 12px;
+      }
+
+      .toolbar-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .quick-btn {
+        min-width: 0;
+        padding: 10px 8px;
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .status-strip {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding: 8px 10px;
+        gap: 6px;
+      }
+      .status-strip::-webkit-scrollbar {
+        display: none;
+      }
+      .st-btn {
+        flex-shrink: 0;
+        padding: 6px 12px;
+        font-size: 11.5px;
+      }
+
+      .disp-card {
+        padding: 10px;
+      }
+      .section-hdr {
+        margin-bottom: 8px;
+      }
+      .disp-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+      .disp-btn {
+        min-height: 54px;
+        padding: 10px 11px;
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 8px;
+      }
+      .disp-top {
+        width: auto;
+        margin-bottom: 0;
+        flex-shrink: 0;
+      }
+      .disp-ico {
+        font-size: 15px;
+      }
+      .disp-lbl {
+        font-size: 12.5px;
+        line-height: 1.2;
+      }
+    }
   </style>
 </head>
 <body>
@@ -702,7 +834,7 @@
       <div class="disp-card">
         <div class="section-hdr">
           <span class="section-title">Dispositions</span>
-          <span style="font-size:11px;color:var(--text-dim);">Click or press 1–9</span>
+          <span class="disp-hint-desktop" style="font-size:11px;color:var(--text-dim);">Click or press 1–9</span>
         </div>
         <div id="dispGrid" class="disp-grid"></div>
       </div>
