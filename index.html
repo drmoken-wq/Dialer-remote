@@ -627,6 +627,35 @@
     }
     .mini-btn:hover { background: #3b82f6; border-color: #60a5fa; }
     .mini-btn.danger:hover { background: #dc2626; border-color: #f87171; }
+    .log-filter-bar {
+      display: flex;
+      gap: 6px;
+      padding: 10px 18px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.65);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .log-filter-bar::-webkit-scrollbar { display: none; }
+    .lf-chip {
+      flex-shrink: 0;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .lf-chip:hover { color: #fff; background: var(--bg-card-hover); }
+    .lf-chip.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #fff;
+    }
 
     .kv-grid {
       display: grid;
@@ -960,6 +989,7 @@
           <button class="mini-btn" onclick="closeModals()">✕</button>
         </div>
       </div>
+      <div id="logFilterBar" class="log-filter-bar"></div>
       <div id="logsBody" class="modal-body">
         <div style="color:var(--text-muted);font-size:13px;">Click ↻ Sync to load recent calls from ReadyMode.</div>
       </div>
@@ -1249,6 +1279,43 @@
       window.open('https://www.google.com/search?q=' + q, '_blank');
     }
 
+    const LOG_FILTERS = [
+      { label: 'All', val: 'all' },
+      { label: '🔥 Interested Leads', val: 'Interested Leads' },
+      { label: '📞 Callback', val: 'Callback' },
+      { label: '🤝 Buyer Lead', val: 'Buyer Lead' },
+      { label: '📩 Voicemail', val: 'Voicemail' },
+      { label: '⏳ Not Available', val: 'Not Available' },
+      { label: '❌ Not interested', val: 'Not interested' },
+      { label: '🚫 Do Not Call', val: 'Do Not Call' },
+      { label: '💀 Dead Call', val: 'Dead Call' },
+      { label: '📵 Wrong Number', val: 'Wrong Number' },
+      { label: '🏢 Business Number', val: 'Business Number' },
+      { label: '🌐 Foreign Language', val: 'Foreign Language Speaker' },
+      { label: '⚠️ Unqualified', val: 'Unqualified Lead' },
+      { label: '📑 Duplicate', val: 'Duplicate Lead' },
+      { label: '📝 Not logged', val: 'Not logged' }
+    ];
+    let activeLogFilter = 'all';
+
+    function renderLogFilters() {
+      const bar = document.getElementById('logFilterBar');
+      if (!bar) return;
+      bar.innerHTML = '';
+      LOG_FILTERS.forEach(f => {
+        const b = document.createElement('button');
+        b.className = 'lf-chip' + (activeLogFilter === f.val ? ' active' : '');
+        b.textContent = f.label;
+        b.onclick = () => {
+          activeLogFilter = f.val;
+          renderLogFilters();
+          sendCmd('filterLogs', f.val);
+          showToast('🔍 Filtering: ' + f.label);
+        };
+        bar.appendChild(b);
+      });
+    }
+
     function renderLogs(logs) {
       const body = document.getElementById('logsBody');
       if (!logs || !logs.length) {
@@ -1395,6 +1462,7 @@
 
     applyHotkeyUI();
     renderButtons();
+    renderLogFilters();
     connectMqtt();
   </script>
 </body>
