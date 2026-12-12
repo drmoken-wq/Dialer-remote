@@ -1141,7 +1141,7 @@
       showToast('💾 Saving audio...');
     }
 
-    function updateCallUI(active, ts) {
+    function updateCallUI(active, ts, startedAt) {
       callActive = !!active;
       const card = document.getElementById('profileCard');
       const badge = document.getElementById('callBadge');
@@ -1151,8 +1151,10 @@
         card.classList.add('on-call');
         badge.className = 'call-badge live';
         badge.innerHTML = '<span class="pulse"></span> ON A CALL';
-        if (!callStartTs) {
-          const now = Date.now();
+        const now = Date.now();
+        if (startedAt && startedAt > 0 && startedAt <= now + 5000 && (now - startedAt) < 14400000) {
+          callStartTs = Math.min(startedAt, now);
+        } else if (!callStartTs) {
           callStartTs = (ts && Math.abs(now - ts) < 600000) ? Math.min(ts, now) : now;
         }
         clearInterval(timerInt);
@@ -1375,7 +1377,7 @@
           if (sub === 'status') {
             updateStatusUI(data.status, data.duration, data.locked);
           } else if (sub === 'call') {
-            updateCallUI(data.callActive, data.ts);
+            updateCallUI(data.callActive, data.ts, data.startedAt);
           } else if (sub === 'profile') {
             if (data.profile && (data.profile.name || data.profile.phone)) lastProfile = data.profile;
             currentProfile = data.profile || null;
