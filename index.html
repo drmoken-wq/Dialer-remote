@@ -220,14 +220,70 @@
       justify-content: center;
       min-width: 20px;
       height: 20px;
-      padding: 0 5px;
+      padding: 0 6px;
       border-radius: 5px;
       background: rgba(15, 23, 42, 0.85);
       border: 1px solid rgba(148, 163, 184, 0.3);
       color: var(--text-muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
+      white-space: nowrap;
+    }
+    .media-group {
+      flex: 1.35;
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+      min-width: 210px;
+    }
+    .media-group .quick-btn {
+      min-width: 0;
+      flex: 1;
+    }
+    .media-group .quick-btn.track-btn {
+      flex: 0 0 auto;
+      padding: 10px 12px;
+    }
+    .hk-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+    .hk-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+    .hk-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .hk-bind-btn {
+      min-width: 96px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: rgba(15, 23, 42, 0.9);
+      color: #93c5fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .hk-bind-btn:hover { border-color: #60a5fa; background: rgba(37, 99, 235, 0.2); }
+    .hk-bind-btn.recording {
+      background: #2563eb;
+      border-color: #93c5fd;
+      color: #fff;
+      animation: pulseAnim 1s infinite;
     }
     body.hide-hotkeys .kbd { display: none; }
 
@@ -767,10 +823,14 @@
       }
 
       .toolbar-row {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        display: flex;
+        flex-direction: column;
         gap: 8px;
         width: 100%;
+      }
+      .media-group {
+        width: 100%;
+        min-width: 0;
       }
       .quick-btn {
         min-width: 0;
@@ -848,7 +908,7 @@
       <span id="topStatusPill" class="status-badge">● Ready</span>
     </div>
     <div class="topbar-right">
-      <button id="hotkeyToggle" class="top-btn active-toggle" onclick="toggleHotkeys()" title="Toggle Keyboard Shortcuts (1-9, D, M, S, A, C)">⌨️ Hotkeys: ON</button>
+      <button id="hotkeyToggle" class="top-btn active-toggle" onclick="openModal('hotkeys')" title="Customize Keyboard Shortcuts">⌨️ Hotkeys: ON</button>
       <button class="top-btn" onclick="openModal('logs')">📋 Logs</button>
       <button class="top-btn" onclick="openModal('mv')">🏠 MV</button>
       <button class="top-btn" onclick="openModal('stats')">📊 Stats</button>
@@ -864,12 +924,22 @@
       <div class="toolbar-row">
         <button class="quick-btn" onclick="sendCmd('toggleDiscord', '')">
           <span>🎧 Discord Deafen</span>
-          <span class="kbd">D</span>
+          <span class="kbd" data-hk="discord">Ctrl+Q</span>
         </button>
-        <button class="quick-btn" onclick="sendCmd('toggleMedia', '')">
-          <span>⏯ Pause / Resume Media</span>
-          <span class="kbd">M</span>
-        </button>
+        <div class="media-group">
+          <button class="quick-btn track-btn" onclick="sendCmd('mediaPrev', ''); showToast('⏮ Previous Track');" title="Previous Track">
+            <span>⏮</span>
+            <span class="kbd" data-hk="mediaPrev">Alt+←</span>
+          </button>
+          <button class="quick-btn" onclick="sendCmd('toggleMedia', '')">
+            <span>⏯ Media</span>
+            <span class="kbd" data-hk="media">M</span>
+          </button>
+          <button class="quick-btn track-btn" onclick="sendCmd('mediaNext', ''); showToast('⏭ Next Track');" title="Next Track">
+            <span>⏭</span>
+            <span class="kbd" data-hk="mediaNext">Alt+→</span>
+          </button>
+        </div>
       </div>
 
       <div id="statusStrip" class="status-strip"></div>
@@ -877,7 +947,7 @@
       <div id="dispCard" class="disp-card" style="display:none;">
         <div class="section-hdr">
           <span class="section-title">Dispositions</span>
-          <span class="disp-hint-desktop" style="font-size:11px;color:var(--text-dim);">Click or press 1–9</span>
+          <span class="disp-hint-desktop" style="font-size:11px;color:var(--text-dim);">Click or use Hotkeys</span>
         </div>
         <div id="dispGrid" class="disp-grid"></div>
       </div>
@@ -900,7 +970,7 @@
             <div class="info-hdr">
               <span class="field-lbl">Lead Name</span>
               <div class="field-actions">
-                <button class="act-chip" onclick="speakField('name')" title="Speak Name (S)">🔊 Speak <span class="kbd">S</span></button>
+                <button class="act-chip" onclick="speakField('name')" title="Speak Name (S)">🔊 Speak <span class="kbd" data-hk="speakName">S</span></button>
                 <button class="act-chip" onclick="copyField('name')">📋 Copy</button>
               </div>
             </div>
@@ -921,7 +991,7 @@
             <div class="info-hdr">
               <span class="field-lbl">Property Address</span>
               <div class="field-actions">
-                <button class="act-chip" onclick="speakField('address')" title="Speak Address (A)">🔊 Speak <span class="kbd">A</span></button>
+                <button class="act-chip" onclick="speakField('address')" title="Speak Address (A)">🔊 Speak <span class="kbd" data-hk="speakAddress">A</span></button>
                 <button class="act-chip" onclick="copyField('address')">📋 Copy</button>
                 <button class="act-chip" onclick="lookupAddress()" title="Search Address on Google">🔍 Lookup</button>
               </div>
@@ -934,7 +1004,7 @@
               <div class="info-hdr">
                 <span class="field-lbl">County</span>
                 <div class="field-actions">
-                  <button class="act-chip" onclick="speakField('county')" title="Speak County (C)">🔊 <span class="kbd">C</span></button>
+                  <button class="act-chip" onclick="speakField('county')" title="Speak County (C)">🔊 <span class="kbd" data-hk="speakCounty">C</span></button>
                   <button class="act-chip" onclick="copyField('county')" title="Copy County">📋</button>
                 </div>
               </div>
@@ -1040,6 +1110,24 @@
     </div>
   </div>
 
+  <!-- HOTKEYS MODAL -->
+  <div id="modal-hotkeys" class="modal-backdrop" onclick="if(event.target===this) { stopRecordingHotkey(); closeModals(); }">
+    <div class="modal-box">
+      <div class="modal-hdr" style="flex-wrap:wrap;gap:8px;">
+        <span class="modal-title">⌨️ Customize Hotkeys</span>
+        <div class="modal-actions" style="flex-wrap:wrap;">
+          <button id="hkMasterToggle" class="mini-btn" onclick="toggleHotkeys()">Enabled: ON</button>
+          <button class="mini-btn danger" onclick="resetHotkeys()">↺ Reset Defaults</button>
+          <button class="mini-btn" onclick="stopRecordingHotkey(); closeModals()">✕</button>
+        </div>
+      </div>
+      <div style="padding:8px 18px;font-size:11.5px;color:var(--text-muted);border-bottom:1px solid var(--border);background:rgba(15,23,42,0.5);">
+        Click any shortcut button, then press your new key combo (e.g. <b>Alt+1</b>, <b>Ctrl+Q</b>, <b>Shift+M</b>). Press <b>Backspace</b> to clear.
+      </div>
+      <div id="hotkeysBody" class="modal-body"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script>
@@ -1061,17 +1149,147 @@
     let timerInt = null;
     let hotkeysEnabled = localStorage.getItem('rm_hotkeys') !== 'off';
 
+    const DEFAULT_HOTKEYS = {
+      discord: 'ctrl+q',
+      media: 'm',
+      mediaPrev: 'alt+arrowleft',
+      mediaNext: 'alt+arrowright',
+      speakName: 's',
+      speakAddress: 'a',
+      speakCounty: 'c',
+      disp0: 'alt+1',
+      disp1: 'alt+2',
+      disp2: 'alt+3',
+      disp3: 'alt+4',
+      disp4: 'alt+5',
+      disp5: 'alt+6',
+      disp6: 'alt+7',
+      disp7: 'alt+8',
+      disp8: 'alt+9',
+      disp9: 'alt+0'
+    };
+
+    function loadHotkeys() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('rm_hotkey_map') || '{}');
+        return { ...DEFAULT_HOTKEYS, ...saved };
+      } catch (e) {
+        return { ...DEFAULT_HOTKEYS };
+      }
+    }
+
+    let hotkeyMap = loadHotkeys();
+    let recordingAction = null;
+
+    function saveHotkeys() {
+      localStorage.setItem('rm_hotkey_map', JSON.stringify(hotkeyMap));
+      syncHotkeyBadges();
+    }
+
+    function formatCombo(combo) {
+      if (!combo) return '—';
+      return combo.split('+').map(part => {
+        if (part === 'ctrl') return 'Ctrl';
+        if (part === 'alt') return 'Alt';
+        if (part === 'shift') return 'Shift';
+        if (part === 'arrowleft') return '←';
+        if (part === 'arrowright') return '→';
+        if (part === 'arrowup') return '↑';
+        if (part === 'arrowdown') return '↓';
+        if (part === ' ') return 'Space';
+        return part.length === 1 ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1);
+      }).join('+');
+    }
+
+    function eventToCombo(e) {
+      const k = (e.key || '').toLowerCase();
+      if (['control', 'alt', 'shift', 'meta'].includes(k)) return null;
+      const parts = [];
+      if (e.ctrlKey) parts.push('ctrl');
+      if (e.altKey) parts.push('alt');
+      if (e.shiftKey) parts.push('shift');
+      // Use e.code for Digit0-9 / KeyA-Z so Alt+1 or Arabic keyboard layout works reliably
+      let baseKey = k;
+      if (/^Digit[0-9]$/.test(e.code)) baseKey = e.code.slice(5);
+      else if (/^Key[A-Z]$/.test(e.code)) baseKey = e.code.slice(3).toLowerCase();
+      parts.push(baseKey);
+      return parts.join('+');
+    }
+
+    function syncHotkeyBadges() {
+      document.querySelectorAll('[data-hk]').forEach(el => {
+        const act = el.getAttribute('data-hk');
+        const val = hotkeyMap[act] || '';
+        el.textContent = formatCombo(val);
+        el.style.display = val ? '' : 'none';
+      });
+    }
+
     function applyHotkeyUI() {
       const btn = document.getElementById('hotkeyToggle');
       btn.textContent = hotkeysEnabled ? '⌨️ Hotkeys: ON' : '⌨️ Hotkeys: OFF';
       btn.classList.toggle('active-toggle', hotkeysEnabled);
       document.body.classList.toggle('hide-hotkeys', !hotkeysEnabled);
+      const mBtn = document.getElementById('hkMasterToggle');
+      if (mBtn) mBtn.textContent = hotkeysEnabled ? 'Enabled: ON' : 'Enabled: OFF';
+      syncHotkeyBadges();
     }
+
     function toggleHotkeys() {
       hotkeysEnabled = !hotkeysEnabled;
       localStorage.setItem('rm_hotkeys', hotkeysEnabled ? 'on' : 'off');
       applyHotkeyUI();
       showToast(hotkeysEnabled ? '⌨️ Keyboard shortcuts enabled' : '⌨️ Keyboard shortcuts disabled');
+    }
+
+    function stopRecordingHotkey() {
+      recordingAction = null;
+      renderHotkeysModal();
+    }
+
+    function resetHotkeys() {
+      hotkeyMap = { ...DEFAULT_HOTKEYS };
+      saveHotkeys();
+      renderHotkeysModal();
+      showToast('↺ Hotkeys reset to defaults');
+    }
+
+    function renderHotkeysModal() {
+      const body = document.getElementById('hotkeysBody');
+      if (!body) return;
+      const items = [
+        { id: 'discord', label: '🎧 Discord Deafen' },
+        { id: 'media', label: '⏯ Pause / Resume Media' },
+        { id: 'mediaPrev', label: '⏮ Previous Track' },
+        { id: 'mediaNext', label: '⏭ Next Track' },
+        { id: 'speakName', label: '🔊 Speak Lead Name' },
+        { id: 'speakAddress', label: '🔊 Speak Property Address' },
+        { id: 'speakCounty', label: '🔊 Speak County' }
+      ];
+      dispositions.slice(0, 10).forEach((lbl, idx) => {
+        items.push({ id: 'disp' + idx, label: '🏷️ Disposition: ' + lbl });
+      });
+
+      body.innerHTML = '';
+      items.forEach(item => {
+        const isRec = recordingAction === item.id;
+        const row = document.createElement('div');
+        row.className = 'hk-row';
+        row.innerHTML = `
+          <span class="hk-label">${escapeHtml(item.label)}</span>
+          <div class="hk-controls">
+            <button class="hk-bind-btn ${isRec ? 'recording' : ''}" onclick="startRecordingHotkey('${item.id}')">
+              ${isRec ? 'Press keys...' : escapeHtml(formatCombo(hotkeyMap[item.id] || ''))}
+            </button>
+          </div>
+        `;
+        body.appendChild(row);
+      });
+    }
+
+    function startRecordingHotkey(actionId) {
+      recordingAction = actionId;
+      renderHotkeysModal();
     }
 
     function showToast(msg) {
@@ -1125,14 +1343,14 @@
       dWrap.innerHTML = '';
       dispositions.forEach((lbl, idx) => {
         const meta = getDispMeta(lbl);
-        const keyHint = idx < 9 ? String(idx + 1) : (idx === 9 ? '0' : '');
+        const hkId = idx < 10 ? ('disp' + idx) : '';
         const b = document.createElement('button');
         b.className = 'disp-btn ' + meta.cls;
         b.dataset.idx = idx;
         b.innerHTML = `
           <div class="disp-top">
             <span class="disp-ico">${meta.ico}</span>
-            ${keyHint ? `<span class="kbd">${keyHint}</span>` : ''}
+            ${hkId ? `<span class="kbd" data-hk="${hkId}">${escapeHtml(formatCombo(hotkeyMap[hkId] || ''))}</span>` : ''}
           </div>
           <div class="disp-lbl">${escapeHtml(lbl)}</div>
         `;
@@ -1398,28 +1616,63 @@
       if (name === 'logs') sendCmd('refreshLogs', '');
       if (name === 'mv') sendCmd('refreshMV', '');
       if (name === 'stats') sendCmd('refreshStats', '');
+      if (name === 'hotkeys') { applyHotkeyUI(); renderHotkeysModal(); }
     }
     function closeModals() {
       document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
     }
 
-    // Keyboard shortcuts for PC workflow
+    // Keyboard shortcuts for PC workflow (customizable combos)
     document.addEventListener('keydown', (e) => {
+      if (recordingAction) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          stopRecordingHotkey();
+          return;
+        }
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          hotkeyMap[recordingAction] = '';
+          recordingAction = null;
+          saveHotkeys();
+          renderHotkeysModal();
+          showToast('Cleared shortcut');
+          return;
+        }
+        const combo = eventToCombo(e);
+        if (!combo) return;
+        hotkeyMap[recordingAction] = combo;
+        recordingAction = null;
+        saveHotkeys();
+        renderHotkeysModal();
+        showToast('Saved shortcut: ' + formatCombo(combo));
+        return;
+      }
+
       if (e.key === 'Escape') { closeModals(); return; }
-      if (!hotkeysEnabled || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!hotkeysEnabled) return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
 
-      const k = e.key.toLowerCase();
-      if (k === 'd') { sendCmd('toggleDiscord', ''); showToast('🎧 Toggled Discord Deafen'); return; }
-      if (k === 'm') { sendCmd('toggleMedia', ''); showToast('⏯ Toggled Media'); return; }
-      if (k === 's') { speakField('name'); return; }
-      if (k === 'a') { speakField('address'); return; }
-      if (k === 'c') { speakField('county'); return; }
+      const combo = eventToCombo(e);
+      if (!combo) return;
 
-      if (/^[0-9]$/.test(k)) {
+      const matched = Object.keys(hotkeyMap).find(act => hotkeyMap[act] && hotkeyMap[act] === combo);
+      if (!matched) return;
+
+      e.preventDefault();
+
+      if (matched === 'discord') { sendCmd('toggleDiscord', ''); showToast('🎧 Toggled Discord Deafen'); return; }
+      if (matched === 'media') { sendCmd('toggleMedia', ''); showToast('⏯ Toggled Media'); return; }
+      if (matched === 'mediaPrev') { sendCmd('mediaPrev', ''); showToast('⏮ Previous Track'); return; }
+      if (matched === 'mediaNext') { sendCmd('mediaNext', ''); showToast('⏭ Next Track'); return; }
+      if (matched === 'speakName') { speakField('name'); return; }
+      if (matched === 'speakAddress') { speakField('address'); return; }
+      if (matched === 'speakCounty') { speakField('county'); return; }
+
+      if (matched.startsWith('disp')) {
         const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
         if (!hasLead) return;
-        const idx = k === '0' ? 9 : parseInt(k, 10) - 1;
+        const idx = parseInt(matched.slice(4), 10);
         if (dispositions[idx]) {
           const btnEl = document.querySelector(`.disp-btn[data-idx="${idx}"]`);
           triggerDisposition(dispositions[idx], btnEl);
