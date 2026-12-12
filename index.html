@@ -551,6 +551,12 @@
       background: var(--bg-card);
       border: 1px dashed var(--border-strong);
       text-align: left;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .last-call-card:hover {
+      border-color: rgba(96, 165, 250, 0.65);
+      background: var(--bg-card-hover);
     }
     .last-call-name { font-size: 14px; font-weight: 700; color: var(--text-main); margin-top: 4px; }
     .last-call-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
@@ -961,10 +967,13 @@
           <div class="waiting-icon">⏳</div>
           <div class="waiting-title">Waiting for next call...</div>
           <div class="waiting-sub">Lead info, TTS &amp; copy tools will appear here automatically</div>
-          <div id="lastCallBox" class="last-call-card" style="display:none;">
+          <div id="lastCallBox" class="last-call-card" style="display:none;" onclick="openLastCallProfile()" title="Click to open Last Call profile & Contact history">
             <div class="info-hdr">
               <span class="field-lbl">Last Call</span>
-              <button class="act-chip" onclick="copyLastCall()">📋 Copy</button>
+              <div class="field-actions">
+                <button class="act-chip" onclick="event.stopPropagation(); openLastCallProfile()">👤 Open</button>
+                <button class="act-chip" onclick="event.stopPropagation(); copyLastCall()">📋 Copy</button>
+              </div>
             </div>
             <div id="lastCallName" class="last-call-name">—</div>
             <div id="lastCallSub" class="last-call-sub">—</div>
@@ -1264,6 +1273,13 @@
     function copyField(field) {
       if (!currentProfile || !currentProfile[field]) return;
       navigator.clipboard.writeText(currentProfile[field]).then(() => showToast('📋 Copied ' + field));
+    }
+
+    function openLastCallProfile() {
+      const ref = lastProfile || currentProfile;
+      const name = (ref && ref.name) ? ref.name : '';
+      sendCmd('openLastCall', name);
+      showToast('👤 Opening last call → Contact history...');
     }
 
     function copyLastCall() {
