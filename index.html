@@ -584,6 +584,45 @@
       font-size: 14px;
       color: #cbd5e1;
     }
+    .notes-textarea {
+      width: 100%;
+      min-height: 74px;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: rgba(9, 13, 22, 0.85);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 13.5px;
+      line-height: 1.4;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .notes-textarea:focus {
+      border-color: #60a5fa;
+    }
+    .mv-inline-card {
+      margin-top: 12px;
+      padding: 13px 15px;
+      border-radius: var(--radius-md);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+    }
+    .mv-inline-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .mv-inline-item {
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+    .mv-inline-k { font-size: 10.5px; color: var(--text-muted); margin-bottom: 3px; }
+    .mv-inline-v { font-size: 14px; font-weight: 800; color: #fff; word-break: break-word; }
 
     .waiting-state {
       flex: 1;
@@ -910,7 +949,7 @@
     <div class="topbar-right">
       <button id="hotkeyToggle" class="top-btn active-toggle" onclick="openModal('hotkeys')" title="Customize Keyboard Shortcuts">⌨️ Hotkeys: ON</button>
       <button class="top-btn" onclick="openModal('logs')">📋 Logs</button>
-      <button class="top-btn" onclick="openModal('mv')">🏠 MV</button>
+      <button id="mvTopBtn" class="top-btn" onclick="toggleInlineMV()">🏠 MV</button>
       <button class="top-btn" onclick="openModal('stats')">📊 Stats</button>
       <span id="roomTag" class="room-tag">ROOM: ----</span>
     </div>
@@ -1033,6 +1072,14 @@
             </div>
             <div id="leadExtra" class="info-val" style="font-size:13.5px;color:var(--text-muted);">—</div>
           </div>
+
+          <div class="info-block">
+            <div class="info-hdr">
+              <span class="field-lbl">📝 Call Notes (Live Sync)</span>
+              <span id="notesSyncState" style="font-size:10.5px;color:var(--text-dim);">Ready</span>
+            </div>
+            <textarea id="callNotesInput" class="notes-textarea" placeholder="Enter your notes here..." oninput="onCallNotesInput(this.value)"></textarea>
+          </div>
         </div>
 
         <!-- IDLE / WAITING VIEW -->
@@ -1050,6 +1097,20 @@
             </div>
             <div id="lastCallName" class="last-call-name">—</div>
             <div id="lastCallSub" class="last-call-sub">—</div>
+          </div>
+        </div>
+
+        <!-- INLINE MV TOOL PANEL (visible alongside Profile) -->
+        <div id="mvInlineCard" class="mv-inline-card" style="display:none;">
+          <div class="info-hdr">
+            <span class="field-lbl" style="color:#93c5fd;">🏠 Raven Market Value</span>
+            <div class="field-actions">
+              <button class="act-chip" onclick="sendCmd('refreshMV', ''); showToast('↻ Syncing MV...');">↻ Sync</button>
+              <button class="act-chip" onclick="toggleInlineMV(false)">✕</button>
+            </div>
+          </div>
+          <div id="mvInlineBody">
+            <div style="color:var(--text-muted);font-size:12.5px;">Click ↻ Sync to load Market Value data.</div>
           </div>
         </div>
       </div>
@@ -1581,14 +1642,46 @@
       });
     }
 
+    let mvInlineOpen = false;
+    function toggleInlineMV(forceState) {
+      mvInlineOpen = (typeof forceState === 'boolean') ? forceState : !mvInlineOpen;
+      const card = document.getElementById('mvInlineCard');
+      const btn = document.getElementById('mvTopBtn');
+      if (card) card.style.display = mvInlineOpen ? 'block' : 'none';
+      if (btn) btn.classList.toggle('active-toggle', mvInlineOpen);
+      if (mvInlineOpen) {
+        sendCmd('refreshMV', '');
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    let notesTimer = null;
+    let lastLeadKey = '';
+    function onCallNotesInput(val) {
+      const st = document.getElementById('notesSyncState');
+      if (st) st.textContent = 'Syncing...';
+      clearTimeout(notesTimer);
+      notesTimer = setTimeout(() => {
+        sendCmd('setCallNotes', val);
+        if (st) st.textContent = '✓ Synced';
+      }, 300);
+    }
+
     function renderMV(mv) {
-      const body = document.getElementById('mvBody');
+      const inlineBody = document.getElementById('mvInlineBody');
+      const modalBody = document.getElementById('mvBody');
       if (!mv) {
-        body.innerHTML = '<div style="color:var(--text-muted);font-size:13px;">No Market Value data available.</div>';
+        const empty = '<div style="color:var(--text-muted);font-size:12.5px;">No Market Value data available.</div>';
+        if (inlineBody) inlineBody.innerHTML = empty;
+        if (modalBody) modalBody.innerHTML = empty;
         return;
       }
       const entries = Object.entries(mv).filter(([k, v]) => v && typeof v !== 'object');
-      body.innerHTML = '<div class="kv-grid">' + entries.map(([k, v]) =>
+      const inlineHtml = '<div class="mv-inline-grid">' + entries.map(([k, v]) =>
+        `<div class="mv-inline-item"><div class="mv-inline-k">${escapeHtml(k)}</div><div class="mv-inline-v">${escapeHtml(String(v))}</div></div>`
+      ).join('') + '</div>';
+      if (inlineBody) inlineBody.innerHTML = inlineHtml;
+      if (modalBody) modalBody.innerHTML = '<div class="kv-grid">' + entries.map(([k, v]) =>
         `<div class="kv-card"><div class="kv-k">${escapeHtml(k)}</div><div class="kv-v">${escapeHtml(String(v))}</div></div>`
       ).join('') + '</div>';
     }
@@ -1724,7 +1817,17 @@
           } else if (sub === 'call') {
             updateCallUI(data.callActive, data.ts, data.startedAt);
           } else if (sub === 'profile') {
-            if (data.profile && (data.profile.name || data.profile.phone)) lastProfile = data.profile;
+            if (data.profile && (data.profile.name || data.profile.phone)) {
+              lastProfile = data.profile;
+              const newKey = (data.profile.name || '') + '|' + (data.profile.phone || '');
+              if (newKey !== lastLeadKey) {
+                lastLeadKey = newKey;
+                const notesEl = document.getElementById('callNotesInput');
+                const stEl = document.getElementById('notesSyncState');
+                if (notesEl) notesEl.value = '';
+                if (stEl) stEl.textContent = 'Ready';
+              }
+            }
             currentProfile = data.profile || null;
             renderProfileUI();
           } else if (sub === 'logs') {
