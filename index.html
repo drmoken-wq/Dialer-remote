@@ -286,6 +286,37 @@
       color: #fff;
       animation: pulseAnim 1s infinite;
     }
+    .set-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+    .set-label {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .set-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+    .set-input {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: rgba(9, 13, 22, 0.9);
+      color: #fff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      outline: none;
+    }
+    .set-input:focus { border-color: #60a5fa; }
     body.hide-hotkeys .kbd { display: none; }
 
     .status-strip {
@@ -807,7 +838,7 @@
       }
       .topbar-right {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, 1fr);
         gap: 6px;
         width: 100%;
       }
@@ -952,6 +983,7 @@
       <button class="top-btn" onclick="openModal('logs')">📋 Logs</button>
       <button id="mvTopBtn" class="top-btn" onclick="toggleInlineMV()">🏠 MV</button>
       <button class="top-btn" onclick="openModal('stats')">📊 Stats</button>
+      <button class="top-btn" onclick="openModal('settings')" title="Download Path & Google Drive Settings">⚙️ Settings</button>
       <span id="roomTag" class="room-tag">ROOM: ----</span>
     </div>
   </header>
@@ -999,7 +1031,7 @@
         <div class="call-header">
           <div style="display:flex;align-items:center;gap:8px;">
             <div id="callBadge" class="call-badge">⏳ Waiting</div>
-            <button id="driveSnapBtn" class="act-chip" style="display:none;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="captureAndUploadToDrive()" oncontextmenu="event.preventDefault(); configureDriveWebhook();" title="Screenshot Profile + MV & upload to Drive (Right-click to change Drive URL)">📸 Drive <span class="kbd" data-hk="driveSnap">Alt+S</span></button>
+            <button id="driveSnapBtn" class="act-chip" style="display:none;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="captureAndUploadToDrive()" oncontextmenu="event.preventDefault(); openModal('settings');" title="Screenshot Profile + MV & upload to Drive (Right-click to change Drive URL)">📸 Drive <span class="kbd" data-hk="driveSnap">Alt+S</span></button>
             <button id="closeProfileBtn" class="act-chip" style="display:none;border-color:rgba(239,68,68,0.5);color:#fca5a5;" onclick="sendCmd('closeProfile', ''); showToast('✕ Closing profile...');" title="Close open profile tab on ReadyMode">✕ Close</button>
           </div>
           <div id="callTimer" class="call-timer">00:00</div>
@@ -1180,7 +1212,7 @@
       <div class="modal-hdr" style="flex-wrap:wrap;gap:8px;">
         <span class="modal-title">⌨️ Customize Hotkeys</span>
         <div class="modal-actions" style="flex-wrap:wrap;">
-          <button class="mini-btn" onclick="configureDriveWebhook()">☁️ Drive URL</button>
+          <button class="mini-btn" onclick="openModal('settings')">☁️ Drive URL</button>
           <button id="hkMasterToggle" class="mini-btn" onclick="toggleHotkeys()">Enabled: ON</button>
           <button class="mini-btn danger" onclick="resetHotkeys()">↺ Reset Defaults</button>
           <button class="mini-btn" onclick="stopRecordingHotkey(); closeModals()">✕</button>
@@ -1190,6 +1222,38 @@
         Click any shortcut button, then press your new key combo (e.g. <b>Alt+1</b>, <b>Ctrl+Q</b>, <b>Shift+M</b>). Press <b>Backspace</b> to clear.
       </div>
       <div id="hotkeysBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="modal-settings" class="modal-backdrop" onclick="if(event.target===this) closeModals()">
+    <div class="modal-box">
+      <div class="modal-hdr">
+        <span class="modal-title">⚙️ Storage &amp; Drive Settings</span>
+        <div class="modal-actions">
+          <button class="mini-btn" style="background:#10b981;border-color:#34d399;color:#052e16;" onclick="saveUserSettings()">💾 Save</button>
+          <button class="mini-btn" onclick="closeModals()">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="set-field">
+          <label class="set-label" for="setDownloadFolder">📁 Offline Audio Download Folder</label>
+          <input id="setDownloadFolder" class="set-input" type="text" placeholder="My calls  (or paste C:\Users\...\Downloads\My calls)" />
+          <div class="set-hint">Subfolder inside Chrome's default <b>Downloads</b> directory (e.g. <code>My calls</code> or <code>Calls/2026</code>). Leave empty to save directly in Downloads.</div>
+        </div>
+
+        <div class="set-field">
+          <label class="set-label" for="setDriveFolder">📂 Google Drive Folder Link (or ID)</label>
+          <input id="setDriveFolder" class="set-input" type="text" placeholder="https://drive.google.com/drive/folders/..." />
+          <div class="set-hint">Paste the link to your Google Drive folder where profile screenshots will be uploaded.</div>
+        </div>
+
+        <div class="set-field">
+          <label class="set-label" for="setDriveWebhook">☁️ Google Apps Script Web App URL (/exec)</label>
+          <input id="setDriveWebhook" class="set-input" type="text" placeholder="https://script.google.com/macros/s/.../exec" />
+          <div class="set-hint">Your deployed Apps Script <code>/exec</code> URL that handles uploading screenshots to your Drive folder.</div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1473,6 +1537,51 @@
       return true;
     }
 
+    function getDownloadFolder() {
+      const stored = localStorage.getItem('rm_download_folder');
+      return (stored === null) ? 'My calls' : stored.trim();
+    }
+
+    function getDriveFolderUrl() {
+      return (localStorage.getItem('rm_drive_folder_url') || '').trim();
+    }
+
+    function extractDriveFolderId(input) {
+      const s = String(input || '').trim();
+      if (!s) return '';
+      const m = s.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+      const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (m2) return m2[1];
+      if (/^[a-zA-Z0-9_-]{15,}$/.test(s)) return s;
+      return '';
+    }
+
+    function populateSettingsModal() {
+      const dlEl = document.getElementById('setDownloadFolder');
+      const dfEl = document.getElementById('setDriveFolder');
+      const whEl = document.getElementById('setDriveWebhook');
+      if (dlEl) dlEl.value = getDownloadFolder();
+      if (dfEl) dfEl.value = getDriveFolderUrl();
+      if (whEl) whEl.value = getDriveWebhookUrl();
+    }
+
+    function saveUserSettings() {
+      const dlVal = (document.getElementById('setDownloadFolder')?.value || '').trim();
+      const dfVal = (document.getElementById('setDriveFolder')?.value || '').trim();
+      const whVal = (document.getElementById('setDriveWebhook')?.value || '').trim();
+
+      localStorage.setItem('rm_download_folder', dlVal);
+      if (dfVal) localStorage.setItem('rm_drive_folder_url', dfVal);
+      else localStorage.removeItem('rm_drive_folder_url');
+
+      if (whVal) localStorage.setItem('rm_drive_webhook', whVal);
+      else localStorage.removeItem('rm_drive_webhook');
+
+      closeModals();
+      showToast('✅ Settings saved!');
+    }
+
     function saveCurrentAudio() {
       const prof = currentProfile || lastProfile || {};
       let fileName = '';
@@ -1485,7 +1594,8 @@
         const statePart = String(prof.state || '').trim();
         fileName = [phonePart, statePart].filter(Boolean).join('_') || 'call-recording';
       }
-      sendCmd('saveAudio', fileName);
+      const folder = getDownloadFolder();
+      sendCmd('saveAudio', JSON.stringify({ fileName, folder }));
       showToast('💾 Saving: ' + fileName);
     }
 
@@ -1725,8 +1835,9 @@
 
       let webhookUrl = getDriveWebhookUrl();
       if (!webhookUrl) {
-        webhookUrl = configureDriveWebhook();
-        if (!webhookUrl) return false;
+        openModal('settings');
+        showToast('⚙️ Please set your Drive Folder & Apps Script URL');
+        return false;
       }
 
       isUploadingSnap = true;
@@ -1797,7 +1908,7 @@
         const resp = await fetch(webhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ imageBase64, fileName })
+          body: JSON.stringify({ imageBase64, fileName, folderId: extractDriveFolderId(getDriveFolderUrl()), folderUrl: getDriveFolderUrl() })
         });
         const result = await resp.json().catch(() => ({ ok: resp.ok }));
         if (result && result.ok) {
@@ -1827,8 +1938,9 @@
       }
       let webhookUrl = getDriveWebhookUrl();
       if (!webhookUrl) {
-        webhookUrl = configureDriveWebhook();
-        if (!webhookUrl) return;
+        openModal('settings');
+        showToast('⚙️ Please set your Drive Folder & Apps Script URL');
+        return;
       }
 
       isFullSaving = true;
@@ -1866,7 +1978,7 @@
           const statePart = String(prof.state || '').trim();
           recFileName = [phonePart, statePart].filter(Boolean).join('_') || 'call-recording';
         }
-        sendCmd('saveAudio', recFileName);
+        sendCmd('saveAudio', JSON.stringify({ fileName: recFileName, folder: getDownloadFolder() }));
         await wait(1200);
         sendCmd('stopAudio', '');
 
@@ -1975,6 +2087,7 @@
       if (name === 'mv') sendCmd('refreshMV', '');
       if (name === 'stats') sendCmd('refreshStats', '');
       if (name === 'hotkeys') { applyHotkeyUI(); renderHotkeysModal(); }
+      if (name === 'settings') populateSettingsModal();
     }
     function closeModals() {
       document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
