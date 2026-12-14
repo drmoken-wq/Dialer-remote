@@ -1457,9 +1457,29 @@
       showToast('▶ Playing: ' + lastPlayedLogName);
     }
 
+    function isRealOwnerName(n) {
+      const s = String(n || '').trim();
+      if (!s) return false;
+      const low = s.toLowerCase();
+      if (['unknown', 'unknown contact', 'unknown lead', 'call-recording', 'n/a', 'none', '-', '—'].includes(low)) return false;
+      if (/^[\d\s()+-]+$/.test(s)) return false;
+      return true;
+    }
+
     function saveCurrentAudio() {
-      sendCmd('saveAudio', lastPlayedLogName);
-      showToast('💾 Saving audio...');
+      const prof = currentProfile || lastProfile || {};
+      let fileName = '';
+      if (isRealOwnerName(lastPlayedLogName)) {
+        fileName = lastPlayedLogName.trim();
+      } else if (isRealOwnerName(prof.name)) {
+        fileName = prof.name.trim();
+      } else {
+        const phonePart = String(prof.phone || '').replace(/[^\d-]/g, '').trim();
+        const statePart = String(prof.state || '').trim();
+        fileName = [phonePart, statePart].filter(Boolean).join('_') || 'call-recording';
+      }
+      sendCmd('saveAudio', fileName);
+      showToast('💾 Saving: ' + fileName);
     }
 
     function updateCallUI(active, ts, startedAt) {
