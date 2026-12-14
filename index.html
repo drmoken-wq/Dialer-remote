@@ -1093,6 +1093,7 @@
             <div class="info-hdr">
               <span class="field-lbl">Last Call</span>
               <div class="field-actions">
+                <button class="act-chip" style="border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="event.stopPropagation(); runFullLeadSave({ fromLog: false })" title="Open profile → Play & Save recording → Wait 7s for MV → Upload screenshot to Drive → Close profile">⚡ Save All</button>
                 <button class="act-chip" onclick="event.stopPropagation(); openLastCallProfile()">👤 Open</button>
                 <button class="act-chip" onclick="event.stopPropagation(); copyLastCall()">📋 Copy</button>
               </div>
@@ -1663,6 +1664,7 @@
             <div class="log-sub">${escapeHtml([log.time, log.dispo, log.duration].filter(Boolean).join(' • '))}</div>
           </div>
           <div class="log-btns">
+            <button class="mini-btn" style="border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick='runFullLeadSave({ fromLog: true, payloadStr: ${JSON.stringify(payload)}, logName: ${JSON.stringify(log.name || "")}, dispo: ${JSON.stringify(log.dispo || "")} })' title="Open profile → Play & Save recording → Wait 7s for MV → Upload screenshot to Drive → Close profile">⚡ Save All</button>
             <button class="mini-btn" onclick='playLogItem(${JSON.stringify(payload)}, ${JSON.stringify(log.name || "call-recording")})'>▶ Play</button>
             <button class="mini-btn" onclick='sendCmd("openLog", ${JSON.stringify(payload)})'>👤 Open</button>
           </div>
@@ -1709,22 +1711,22 @@
       return [phonePart, statePart].filter(Boolean).join('_') || 'Lead_Profile';
     }
 
-    async function captureAndUploadToDrive() {
-      if (isUploadingSnap) return;
+    async function captureAndUploadToDrive(opts = {}) {
+      if (isUploadingSnap) return false;
       const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
       if (!hasLead) {
         showToast('No open profile to capture');
-        return;
+        return false;
       }
       if (typeof html2canvas !== 'function') {
         showToast('Screenshot engine still loading, try again');
-        return;
+        return false;
       }
 
       let webhookUrl = getDriveWebhookUrl();
       if (!webhookUrl) {
         webhookUrl = configureDriveWebhook();
-        if (!webhookUrl) return;
+        if (!webhookUrl) return false;
       }
 
       isUploadingSnap = true;
@@ -1734,7 +1736,7 @@
 
       try {
         // If MV data hasn't been fetched for this lead yet, request it and wait briefly
-        if (!currentMv) {
+        if (!currentMv && !opts.skipMvWait) {
           showToast('🔄 Fetching MV info...');
           sendCmd('refreshMV', '');
           await new Promise(r => setTimeout(r, 950));
@@ -1800,18 +1802,96 @@
         const result = await resp.json().catch(() => ({ ok: resp.ok }));
         if (result && result.ok) {
           showToast('✅ Uploaded: ' + (result.fileName || (fileName + '.png')));
+          return true;
         } else {
           throw new Error((result && result.error) || ('HTTP ' + resp.status));
         }
       } catch (err) {
         console.error('Drive upload error:', err);
         showToast('❌ Upload failed: ' + String(err.message || err).slice(0, 60));
+        return false;
       } finally {
         isUploadingSnap = false;
         if (btn) {
           btn.innerHTML = oldBtnHtml;
           syncHotkeyBadges();
         }
+      }
+    }
+
+    let isFullSaving = false;
+    async function runFullLeadSave(opts = {}) {
+      if (isFullSaving) {
+        showToast('⏳ Full save already in progress...');
+        return;
+      }
+      let webhookUrl = getDriveWebhookUrl();
+      if (!webhookUrl) {
+        webhookUrl = configureDriveWebhook();
+        if (!webhookUrl) return;
+      }
+
+      isFullSaving = true;
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      try {
+        currentMv = null;
+        if (opts.fromLog) {
+          closeModals();
+          lastPlayedLogName = opts.logName || '';
+          sendCmd('openLog', opts.payloadStr || '');
+        } else {
+          const ref = lastProfile || currentProfile;
+          const name = (ref && ref.name) ? ref.name : '';
+          lastPlayedLogName = name;
+          sendCmd('openLastCall', name);
+        }
+
+        const startTs = Date.now();
+        showToast('1/4 👤 Opening profile & Contact history...');
+        await wait(2200);
+
+        showToast('2/4 ▶ Playing & downloading recording...');
+        sendCmd('playHistoryRec', JSON.stringify({ dispo: opts.dispo || '' }));
+        await wait(1300);
+
+        // Download recording to Downloads/My calls/<Owner or Phone_State>
+        const prof = currentProfile || lastProfile || {};
+        let recFileName = '';
+        if (isRealOwnerName(prof.name)) {
+          recFileName = prof.name.trim();
+        } else if (isRealOwnerName(opts.logName)) {
+          recFileName = opts.logName.trim();
+        } else {
+          const phonePart = String(prof.phone || '').replace(/[^\d-]/g, '').trim();
+          const statePart = String(prof.state || '').trim();
+          recFileName = [phonePart, statePart].filter(Boolean).join('_') || 'call-recording';
+        }
+        sendCmd('saveAudio', recFileName);
+        await wait(1200);
+        sendCmd('stopAudio', '');
+
+        // Wait until ~7 seconds have elapsed since profile opened so MV tool finishes loading
+        const elapsed = Date.now() - startTs;
+        const remainBeforeSync = Math.max(0, 5600 - elapsed);
+        if (remainBeforeSync > 0) {
+          showToast('3/4 ⏳ Waiting for MV tool (7s)...');
+          await wait(remainBeforeSync);
+        }
+        sendCmd('refreshMV', '');
+        await wait(1500);
+
+        showToast('3/4 📸 Capturing Profile + MV → Drive...');
+        await captureAndUploadToDrive({ skipMvWait: true });
+
+        showToast('4/4 ✕ Closing profile...');
+        await wait(400);
+        sendCmd('closeProfile', '');
+        showToast('✅ Done! Audio + Drive Screenshot saved');
+      } catch (err) {
+        console.error('Full save error:', err);
+        showToast('❌ Full save error');
+      } finally {
+        isFullSaving = false;
       }
     }
     function toggleInlineMV(forceState) {
