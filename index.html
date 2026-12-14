@@ -1463,6 +1463,7 @@
       const low = s.toLowerCase();
       if (['unknown', 'unknown contact', 'unknown lead', 'call-recording', 'n/a', 'none', '-', '—'].includes(low)) return false;
       if (/^[\d\s()+-]+$/.test(s)) return false;
+      if (/^(?:<\s*)?\d+\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours)\b/i.test(s)) return false;
       return true;
     }
 
