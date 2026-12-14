@@ -1838,6 +1838,15 @@
       }, 300);
     }
 
+    function formatMvValue(k, v) {
+      const s = String(v || '').trim();
+      if (/^https?:\/\//i.test(s)) {
+        const safeUrl = escapeHtml(s);
+        return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;text-decoration:underline;word-break:break-all;">${safeUrl} ↗</a>`;
+      }
+      return escapeHtml(s);
+    }
+
     function renderMV(mv) {
       currentMv = mv || null;
       const inlineBody = document.getElementById('mvInlineBody');
@@ -1849,13 +1858,17 @@
         return;
       }
       const entries = Object.entries(mv).filter(([k, v]) => v && typeof v !== 'object');
-      const inlineHtml = '<div class="mv-inline-grid">' + entries.map(([k, v]) =>
-        `<div class="mv-inline-item"><div class="mv-inline-k">${escapeHtml(k)}</div><div class="mv-inline-v">${escapeHtml(String(v))}</div></div>`
-      ).join('') + '</div>';
+      const inlineHtml = '<div class="mv-inline-grid">' + entries.map(([k, v]) => {
+        const isUrl = /^https?:\/\//i.test(String(v).trim());
+        const spanStyle = isUrl ? ' style="grid-column: 1 / -1;"' : '';
+        return `<div class="mv-inline-item"${spanStyle}><div class="mv-inline-k">${escapeHtml(k)}</div><div class="mv-inline-v">${formatMvValue(k, v)}</div></div>`;
+      }).join('') + '</div>';
       if (inlineBody) inlineBody.innerHTML = inlineHtml;
-      if (modalBody) modalBody.innerHTML = '<div class="kv-grid">' + entries.map(([k, v]) =>
-        `<div class="kv-card"><div class="kv-k">${escapeHtml(k)}</div><div class="kv-v">${escapeHtml(String(v))}</div></div>`
-      ).join('') + '</div>';
+      if (modalBody) modalBody.innerHTML = '<div class="kv-grid">' + entries.map(([k, v]) => {
+        const isUrl = /^https?:\/\//i.test(String(v).trim());
+        const spanStyle = isUrl ? ' style="grid-column: 1 / -1;"' : '';
+        return `<div class="kv-card"${spanStyle}><div class="kv-k">${escapeHtml(k)}</div><div class="kv-v">${formatMvValue(k, v)}</div></div>`;
+      }).join('') + '</div>';
     }
 
     function renderStats(stats) {
