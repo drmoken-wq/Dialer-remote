@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Dialer Remote Pad</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <style>
     :root {
       --bg-base: #090d16;
@@ -998,6 +999,7 @@
         <div class="call-header">
           <div style="display:flex;align-items:center;gap:8px;">
             <div id="callBadge" class="call-badge">⏳ Waiting</div>
+            <button id="driveSnapBtn" class="act-chip" style="display:none;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="captureAndUploadToDrive()" oncontextmenu="event.preventDefault(); configureDriveWebhook();" title="Screenshot Profile + MV & upload to Drive (Right-click to change Drive URL)">📸 Drive <span class="kbd" data-hk="driveSnap">Alt+S</span></button>
             <button id="closeProfileBtn" class="act-chip" style="display:none;border-color:rgba(239,68,68,0.5);color:#fca5a5;" onclick="sendCmd('closeProfile', ''); showToast('✕ Closing profile...');" title="Close open profile tab on ReadyMode">✕ Close</button>
           </div>
           <div id="callTimer" class="call-timer">00:00</div>
@@ -1177,6 +1179,7 @@
       <div class="modal-hdr" style="flex-wrap:wrap;gap:8px;">
         <span class="modal-title">⌨️ Customize Hotkeys</span>
         <div class="modal-actions" style="flex-wrap:wrap;">
+          <button class="mini-btn" onclick="configureDriveWebhook()">☁️ Drive URL</button>
           <button id="hkMasterToggle" class="mini-btn" onclick="toggleHotkeys()">Enabled: ON</button>
           <button class="mini-btn danger" onclick="resetHotkeys()">↺ Reset Defaults</button>
           <button class="mini-btn" onclick="stopRecordingHotkey(); closeModals()">✕</button>
@@ -1218,6 +1221,7 @@
       speakName: 's',
       speakAddress: 'a',
       speakCounty: 'c',
+      driveSnap: 'alt+s',
       disp0: 'alt+1',
       disp1: 'alt+2',
       disp2: 'alt+3',
@@ -1325,7 +1329,8 @@
         { id: 'mediaNext', label: '⏭ Next Track' },
         { id: 'speakName', label: '🔊 Speak Lead Name' },
         { id: 'speakAddress', label: '🔊 Speak Property Address' },
-        { id: 'speakCounty', label: '🔊 Speak County' }
+        { id: 'speakCounty', label: '🔊 Speak County' },
+        { id: 'driveSnap', label: '📸 Screenshot Profile + MV → Drive' }
       ];
       dispositions.slice(0, 10).forEach((lbl, idx) => {
         items.push({ id: 'disp' + idx, label: '🏷️ Disposition: ' + lbl });
@@ -1529,6 +1534,9 @@
       const closeBtn = document.getElementById('closeProfileBtn');
       if (closeBtn) closeBtn.style.display = hasLead ? 'inline-flex' : 'none';
 
+      const snapBtn = document.getElementById('driveSnapBtn');
+      if (snapBtn) snapBtn.style.display = hasLead ? 'inline-flex' : 'none';
+
       const dispCard = document.getElementById('dispCard');
       if (dispCard) dispCard.style.display = hasLead ? 'flex' : 'none';
 
@@ -1663,7 +1671,149 @@
       });
     }
 
+    let currentMv = null;
     let mvInlineOpen = false;
+    let isUploadingSnap = false;
+
+    function getDriveWebhookUrl() {
+      const fromUrl = (params.get('gas') || '').trim();
+      if (fromUrl) {
+        localStorage.setItem('rm_drive_webhook', fromUrl);
+        return fromUrl;
+      }
+      return (localStorage.getItem('rm_drive_webhook') || '').trim();
+    }
+
+    function configureDriveWebhook() {
+      const cur = getDriveWebhookUrl();
+      const next = prompt('Paste your Google Apps Script Web App URL (ends with /exec):', cur);
+      if (next === null) return '';
+      const cleaned = next.trim();
+      if (!cleaned) {
+        localStorage.removeItem('rm_drive_webhook');
+        showToast('Cleared Drive URL');
+        return '';
+      }
+      localStorage.setItem('rm_drive_webhook', cleaned);
+      showToast('☁️ Drive URL saved!');
+      return cleaned;
+    }
+
+    function buildScreenshotFileName() {
+      const prof = currentProfile || lastProfile || {};
+      if (isRealOwnerName(prof.name)) {
+        return prof.name.trim();
+      }
+      const phonePart = String(prof.phone || '').replace(/[^\d-]/g, '').trim();
+      const statePart = String(prof.state || '').trim();
+      return [phonePart, statePart].filter(Boolean).join('_') || 'Lead_Profile';
+    }
+
+    async function captureAndUploadToDrive() {
+      if (isUploadingSnap) return;
+      const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
+      if (!hasLead) {
+        showToast('No open profile to capture');
+        return;
+      }
+      if (typeof html2canvas !== 'function') {
+        showToast('Screenshot engine still loading, try again');
+        return;
+      }
+
+      let webhookUrl = getDriveWebhookUrl();
+      if (!webhookUrl) {
+        webhookUrl = configureDriveWebhook();
+        if (!webhookUrl) return;
+      }
+
+      isUploadingSnap = true;
+      const btn = document.getElementById('driveSnapBtn');
+      const oldBtnHtml = btn ? btn.innerHTML : '';
+      if (btn) btn.textContent = '⏳ Saving...';
+
+      try {
+        // If MV data hasn't been fetched for this lead yet, request it and wait briefly
+        if (!currentMv) {
+          showToast('🔄 Fetching MV info...');
+          sendCmd('refreshMV', '');
+          await new Promise(r => setTimeout(r, 950));
+        }
+
+        const srcCard = document.getElementById('profileCard');
+        const clone = srcCard.cloneNode(true);
+
+        // Style clone off-screen so full height (Profile + MV) renders cleanly with zero scrollbar
+        clone.style.position = 'fixed';
+        clone.style.left = '-9999px';
+        clone.style.top = '0';
+        clone.style.width = '540px';
+        clone.style.height = 'auto';
+        clone.style.maxHeight = 'none';
+        clone.style.overflow = 'visible';
+        clone.style.borderRadius = '16px';
+        clone.style.boxShadow = 'none';
+
+        // Remove action buttons from header in screenshot for a clean card
+        const cSnap = clone.querySelector('#driveSnapBtn');
+        if (cSnap) cSnap.remove();
+        const cClose = clone.querySelector('#closeProfileBtn');
+        if (cClose) cClose.remove();
+
+        // Replace textarea with styled div so notes text renders completely without clipping
+        const cTa = clone.querySelector('#callNotesInput');
+        if (cTa) {
+          const liveNotes = (document.getElementById('callNotesInput')?.value || '').trim();
+          const div = document.createElement('div');
+          div.style.cssText = 'width:100%;min-height:46px;padding:9px 11px;border-radius:8px;border:1px solid rgba(148,163,184,0.24);background:rgba(9,13,22,0.85);color:#f1f5f9;font-size:13.5px;line-height:1.4;white-space:pre-wrap;word-break:break-word;';
+          div.textContent = liveNotes || '—';
+          cTa.replaceWith(div);
+        }
+
+        // Ensure MV inline card is visible in screenshot whenever MV data exists
+        const cMv = clone.querySelector('#mvInlineCard');
+        if (cMv && currentMv) {
+          cMv.style.display = 'block';
+          // Hide sync/close buttons inside cloned MV card
+          const mvActs = cMv.querySelector('.field-actions');
+          if (mvActs) mvActs.remove();
+        }
+
+        document.body.appendChild(clone);
+        const canvas = await html2canvas(clone, {
+          backgroundColor: '#101726',
+          scale: 2,
+          useCORS: true,
+          logging: false
+        });
+        clone.remove();
+
+        const imageBase64 = canvas.toDataURL('image/png');
+        const fileName = buildScreenshotFileName();
+
+        showToast('☁️ Uploading ' + fileName + '.png...');
+        const resp = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ imageBase64, fileName })
+        });
+        const result = await resp.json().catch(() => ({ ok: resp.ok }));
+        if (result && result.ok) {
+          showToast('✅ Uploaded: ' + (result.fileName || (fileName + '.png')));
+        } else {
+          throw new Error((result && result.error) || ('HTTP ' + resp.status));
+        }
+      } catch (err) {
+        console.error('Drive upload error:', err);
+        showToast('❌ Upload failed: ' + String(err.message || err).slice(0, 60));
+      } finally {
+        isUploadingSnap = false;
+        if (btn) {
+          btn.innerHTML = oldBtnHtml;
+          syncHotkeyBadges();
+        }
+      }
+    }
     function toggleInlineMV(forceState) {
       mvInlineOpen = (typeof forceState === 'boolean') ? forceState : !mvInlineOpen;
       const card = document.getElementById('mvInlineCard');
@@ -1689,6 +1839,7 @@
     }
 
     function renderMV(mv) {
+      currentMv = mv || null;
       const inlineBody = document.getElementById('mvInlineBody');
       const modalBody = document.getElementById('mvBody');
       if (!mv) {
@@ -1782,6 +1933,7 @@
       if (matched === 'speakName') { speakField('name'); return; }
       if (matched === 'speakAddress') { speakField('address'); return; }
       if (matched === 'speakCounty') { speakField('county'); return; }
+      if (matched === 'driveSnap') { captureAndUploadToDrive(); return; }
 
       if (matched.startsWith('disp')) {
         const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
@@ -1847,6 +1999,7 @@
                 const stEl = document.getElementById('notesSyncState');
                 if (notesEl) notesEl.value = '';
                 if (stEl) stEl.textContent = 'Ready';
+                currentMv = null;
               }
             }
             currentProfile = data.profile || null;
