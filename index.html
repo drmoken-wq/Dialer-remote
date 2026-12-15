@@ -436,15 +436,39 @@
       width: 100%;
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-end;
+      min-height: 20px;
       margin-bottom: 6px;
     }
-    .disp-ico { font-size: 16px; line-height: 1; }
     .disp-lbl {
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 700;
       line-height: 1.25;
       color: #f8fafc;
+    }
+
+    /* Subtle fire glow & floating sparks when logging a lead */
+    @keyframes leadFireGlow {
+      0% { box-shadow: 0 0 0 0 rgba(251, 146, 60, 0.7), inset 0 0 12px rgba(249, 115, 22, 0.35); border-color: #fb923c; }
+      45% { box-shadow: 0 0 22px 4px rgba(249, 115, 22, 0.55), inset 0 0 18px rgba(251, 191, 36, 0.3); border-color: #fbbf24; }
+      100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0), inset 0 0 0 rgba(249, 115, 22, 0); }
+    }
+    .disp-btn.lead-fire-active {
+      animation: leadFireGlow 0.85s ease-out;
+    }
+    .fire-spark {
+      position: fixed;
+      pointer-events: none;
+      z-index: 300;
+      font-size: 16px;
+      line-height: 1;
+      will-change: transform, opacity;
+      animation: sparkFloat 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes sparkFloat {
+      0% { opacity: 0.95; transform: translate(0, 0) scale(0.75) rotate(0deg); }
+      30% { opacity: 1; transform: translate(var(--dx1), -24px) scale(1.15) rotate(var(--rot)); }
+      100% { opacity: 0; transform: translate(var(--dx2), -68px) scale(0.45) rotate(calc(var(--rot) * 1.6)); }
     }
 
     /* Subtle, eye-friendly color coding with left accent bar */
@@ -1584,10 +1608,7 @@
         b.className = 'disp-btn ' + meta.cls;
         b.dataset.idx = idx;
         b.innerHTML = `
-          <div class="disp-top">
-            <span class="disp-ico">${meta.ico}</span>
-            ${hkId ? `<span class="kbd" data-hk="${hkId}">${escapeHtml(formatCombo(hotkeyMap[hkId] || ''))}</span>` : ''}
-          </div>
+          ${hkId ? `<div class="disp-top"><span class="kbd" data-hk="${hkId}">${escapeHtml(formatCombo(hotkeyMap[hkId] || ''))}</span></div>` : ''}
           <div class="disp-lbl">${escapeHtml(lbl)}</div>
         `;
         b.onclick = () => triggerDisposition(lbl, b);
@@ -1595,10 +1616,45 @@
       });
     }
 
+    function spawnLeadFire(btnEl) {
+      if (!btnEl) return;
+      btnEl.classList.remove('lead-fire-active');
+      void btnEl.offsetWidth;
+      btnEl.classList.add('lead-fire-active');
+      setTimeout(() => btnEl.classList.remove('lead-fire-active'), 900);
+
+      const rect = btnEl.getBoundingClientRect();
+      const icons = ['🔥', '✨', '🔥', '🔥', '✨'];
+      icons.forEach((ico, i) => {
+        const sp = document.createElement('span');
+        sp.className = 'fire-spark';
+        sp.textContent = ico;
+        const startX = rect.left + rect.width * (0.18 + Math.random() * 0.64);
+        const startY = rect.top + rect.height * (0.25 + Math.random() * 0.35);
+        const dx1 = ((Math.random() - 0.5) * 28).toFixed(1) + 'px';
+        const dx2 = ((Math.random() - 0.5) * 56).toFixed(1) + 'px';
+        const rot = ((Math.random() - 0.5) * 28).toFixed(1) + 'deg';
+        sp.style.left = startX + 'px';
+        sp.style.top = startY + 'px';
+        sp.style.setProperty('--dx1', dx1);
+        sp.style.setProperty('--dx2', dx2);
+        sp.style.setProperty('--rot', rot);
+        sp.style.animationDelay = (i * 45) + 'ms';
+        document.body.appendChild(sp);
+        setTimeout(() => sp.remove(), 1050);
+      });
+    }
+
     function triggerDisposition(lbl, btnEl) {
+      const l = String(lbl || '').toLowerCase();
+      const isLeadDisp = (l.includes('interested') && !l.includes('not')) || l.includes('buyer') || l.includes('submit');
       if (btnEl) {
-        btnEl.classList.add('sent');
-        setTimeout(() => btnEl.classList.remove('sent'), 350);
+        if (isLeadDisp) {
+          spawnLeadFire(btnEl);
+        } else {
+          btnEl.classList.add('sent');
+          setTimeout(() => btnEl.classList.remove('sent'), 350);
+        }
       }
       sendCmd('clickButton', lbl);
     }
