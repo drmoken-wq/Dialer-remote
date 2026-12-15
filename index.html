@@ -665,6 +665,42 @@
       background: rgba(15, 23, 42, 0.85);
       border: 1px solid rgba(59, 130, 246, 0.4);
     }
+    .cap-inline-card {
+      margin-bottom: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(139, 92, 246, 0.45);
+    }
+    .cap-status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #64748b;
+      margin-right: 5px;
+    }
+    .cap-status-dot.live {
+      background: #10b981;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+    }
+    .cap-feed {
+      margin-top: 8px;
+      max-height: 140px;
+      overflow-y: auto;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: rgba(9, 13, 22, 0.92);
+      border: 1px solid var(--border);
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: #f1f5f9;
+      word-break: break-word;
+    }
+    .cap-interim {
+      color: #a78bfa;
+      font-style: italic;
+    }
     .mv-inline-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
@@ -969,8 +1005,8 @@
       }
       .topbar-right {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 6px;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 5px;
         width: 100%;
       }
       .topbar-right .top-btn {
@@ -1121,6 +1157,7 @@
       <button id="hotkeyToggle" class="top-btn active-toggle" onclick="openModal('hotkeys')" title="Customize Keyboard Shortcuts">⌨️ Hotkeys: ON</button>
       <button class="top-btn" onclick="openModal('logs')">📋 Logs</button>
       <button id="mvTopBtn" class="top-btn" onclick="toggleInlineMV()">🏠 MV</button>
+      <button id="capTopBtn" class="top-btn" onclick="toggleInlineCaptions()" title="Live Call Captions">🎙️ Captions</button>
       <button class="top-btn" onclick="openModal('stats')">📊 Stats</button>
       <button class="top-btn" onclick="openModal('settings')" title="Download Folder Settings">⚙️ Settings</button>
       <span id="roomTag" class="room-tag">ROOM: ----</span>
@@ -1174,6 +1211,20 @@
             <button id="closeProfileBtn" class="act-chip" style="display:none;border-color:rgba(239,68,68,0.5);color:#fca5a5;" onclick="sendCmd('closeProfile', ''); showToast('✕ Closing profile...');" title="Close open profile tab on ReadyMode">✕ Close</button>
           </div>
           <div id="callTimer" class="call-timer">00:00</div>
+        </div>
+
+        <!-- LIVE CALL CAPTIONS CARD -->
+        <div id="capInlineCard" class="cap-inline-card" style="display:none;">
+          <div class="info-hdr">
+            <span class="field-lbl" style="color:#c4b5fd;"><span id="capDot" class="cap-status-dot"></span>🎙️ Live Call Captions <span id="capStateText" style="color:var(--text-muted);font-weight:600;text-transform:none;">(Stopped)</span></span>
+            <div class="field-actions">
+              <button id="capStartStopBtn" class="act-chip" style="border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="toggleLiveCaptionStream()">▶ Start</button>
+              <button class="act-chip" onclick="copyCaptionTranscript()" title="Copy transcript">📋</button>
+              <button class="act-chip" onclick="clearCaptionTranscript()" title="Clear transcript">🗑️</button>
+              <button class="act-chip" onclick="toggleInlineCaptions(false)" title="Hide panel">✕</button>
+            </div>
+          </div>
+          <div id="capFeed" class="cap-feed"><span style="color:var(--text-dim);">Click ▶ Start (or enable Auto-start in ⚙️ Settings) to see live captions from the call...</span></div>
         </div>
 
         <!-- ACTIVE LEAD VIEW -->
@@ -1381,6 +1432,16 @@
           <label class="set-label" for="setDownloadFolder">📁 Offline Download Folder (Audio &amp; Screenshots)</label>
           <input id="setDownloadFolder" class="set-input" type="text" placeholder="My calls  (or paste C:\Users\...\Downloads\My calls)" />
           <div class="set-hint">Subfolder inside Chrome's default <b>Downloads</b> directory (e.g. <code>My calls</code> or <code>Calls/2026</code>). Both recordings and profile screenshots save here automatically. Leave empty to save directly in Downloads.</div>
+        </div>
+
+        <div class="set-field">
+          <label class="set-label" for="setDgApiKey">🎙️ Deepgram API Key (Live Call Captions)</label>
+          <input id="setDgApiKey" class="set-input" type="password" placeholder="Paste your Deepgram API key..." />
+          <label style="display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:var(--text-main);cursor:pointer;">
+            <input id="setDgAutoStart" type="checkbox" style="width:15px;height:15px;accent-color:#8b5cf6;" />
+            <span>Auto-start Live Captions whenever a call connects</span>
+          </label>
+          <div class="set-hint">Uses Deepgram <code>nova-2-phonecall</code> streaming on your PC's ReadyMode tab with minimal CPU usage.</div>
         </div>
       </div>
     </div>
@@ -1703,16 +1764,141 @@
       return (stored === null) ? 'My calls' : stored.trim();
     }
 
+    function getDgApiKey() {
+      return (localStorage.getItem('rm_dg_api_key') || '').trim();
+    }
+
+    function getDgAutoStart() {
+      return localStorage.getItem('rm_dg_auto_start') === '1';
+    }
+
     function populateSettingsModal() {
       const dlEl = document.getElementById('setDownloadFolder');
+      const dgEl = document.getElementById('setDgApiKey');
+      const autoEl = document.getElementById('setDgAutoStart');
       if (dlEl) dlEl.value = getDownloadFolder();
+      if (dgEl) dgEl.value = getDgApiKey();
+      if (autoEl) autoEl.checked = getDgAutoStart();
     }
 
     function saveUserSettings() {
       const dlVal = (document.getElementById('setDownloadFolder')?.value || '').trim();
+      const dgVal = (document.getElementById('setDgApiKey')?.value || '').trim();
+      const autoVal = !!document.getElementById('setDgAutoStart')?.checked;
+
       localStorage.setItem('rm_download_folder', dlVal);
+      if (dgVal) localStorage.setItem('rm_dg_api_key', dgVal);
+      else localStorage.removeItem('rm_dg_api_key');
+      localStorage.setItem('rm_dg_auto_start', autoVal ? '1' : '0');
+
+      sendCmd('setCaptionConfig', JSON.stringify({ apiKey: dgVal, autoStart: autoVal }));
       closeModals();
-      showToast('✅ Folder saved!');
+      showToast('✅ Settings saved!');
+    }
+
+    let capInlineOpen = false;
+    let capIsLive = false;
+    let capFinalLines = [];
+    let capInterimText = '';
+
+    function toggleInlineCaptions(forceState) {
+      capInlineOpen = (typeof forceState === 'boolean') ? forceState : !capInlineOpen;
+      const card = document.getElementById('capInlineCard');
+      const btn = document.getElementById('capTopBtn');
+      if (card) card.style.display = capInlineOpen ? 'block' : 'none';
+      if (btn) btn.classList.toggle('active-toggle', capInlineOpen);
+    }
+
+    function updateCaptionStatusUI(state, errMsg = '') {
+      const dot = document.getElementById('capDot');
+      const stTxt = document.getElementById('capStateText');
+      const btn = document.getElementById('capStartStopBtn');
+      if (state === 'live') {
+        capIsLive = true;
+        if (dot) dot.classList.add('live');
+        if (stTxt) stTxt.textContent = '(Live)';
+        if (btn) {
+          btn.textContent = '⏹ Stop';
+          btn.style.borderColor = 'rgba(239,68,68,0.55)';
+          btn.style.color = '#fca5a5';
+        }
+      } else {
+        capIsLive = false;
+        if (dot) dot.classList.remove('live');
+        if (stTxt) stTxt.textContent = state === 'error' ? ('(Error: ' + (errMsg || 'Failed') + ')') : '(Stopped)';
+        if (btn) {
+          btn.textContent = '▶ Start';
+          btn.style.borderColor = 'rgba(16,185,129,0.55)';
+          btn.style.color = '#6ee7b7';
+        }
+        if (state === 'error' && errMsg) showToast('🎙️ ' + errMsg);
+      }
+    }
+
+    function renderCaptionFeed() {
+      const feed = document.getElementById('capFeed');
+      if (!feed) return;
+      if (!capFinalLines.length && !capInterimText) {
+        feed.innerHTML = '<span style="color:var(--text-dim);">Listening for speech...</span>';
+        return;
+      }
+      const finalsHtml = capFinalLines.map(line => `<div>${escapeHtml(line)}</div>`).join('');
+      const interimHtml = capInterimText ? `<div class="cap-interim">${escapeHtml(capInterimText)}</div>` : '';
+      feed.innerHTML = finalsHtml + interimHtml;
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function handleIncomingCaption(data) {
+      if (!data) return;
+      if (data.state === 'error' || data.state === 'stopped') {
+        updateCaptionStatusUI(data.state, data.error || '');
+        return;
+      }
+      if (!capInlineOpen) toggleInlineCaptions(true);
+      updateCaptionStatusUI('live');
+      if (data.text) {
+        if (data.isFinal) {
+          capFinalLines.push(data.text);
+          if (capFinalLines.length > 40) capFinalLines.shift();
+          capInterimText = '';
+        } else {
+          capInterimText = data.text;
+        }
+        renderCaptionFeed();
+      }
+    }
+
+    function toggleLiveCaptionStream() {
+      if (capIsLive) {
+        sendCmd('stopCaption', '');
+        updateCaptionStatusUI('stopped');
+        showToast('⏹ Stopping Live Captions...');
+        return;
+      }
+      const apiKey = getDgApiKey();
+      if (!apiKey) {
+        openModal('settings');
+        showToast('🎙️ Paste your Deepgram API Key first');
+        return;
+      }
+      if (!capInlineOpen) toggleInlineCaptions(true);
+      const stTxt = document.getElementById('capStateText');
+      if (stTxt) stTxt.textContent = '(Connecting...)';
+      sendCmd('startCaption', JSON.stringify({ apiKey }));
+      showToast('🎙️ Starting Live Captions...');
+    }
+
+    function clearCaptionTranscript() {
+      capFinalLines = [];
+      capInterimText = '';
+      renderCaptionFeed();
+    }
+
+    function copyCaptionTranscript() {
+      const full = [...capFinalLines, capInterimText].filter(Boolean).join('
+');
+      if (!full) return;
+      navigator.clipboard.writeText(full).then(() => showToast('📋 Copied transcript'));
     }
 
     function saveCurrentAudio() {
@@ -1739,6 +1925,11 @@
       const timerEl = document.getElementById('callTimer');
 
       if (callActive) {
+        if (!callStartTs) {
+          capFinalLines = [];
+          capInterimText = '';
+          renderCaptionFeed();
+        }
         card.classList.add('on-call');
         badge.className = 'call-badge live';
         badge.innerHTML = '<span class="pulse"></span> ON A CALL';
@@ -2406,8 +2597,11 @@
         document.getElementById('connDot').classList.add('ok');
         document.getElementById('connText').textContent = 'Connected';
         const base = `rm-dialer-remote/${room}/`;
-        ['status', 'stats', 'profile', 'call', 'mv', 'logs', 'ack'].forEach(t => client.subscribe(base + t));
+        ['status', 'stats', 'profile', 'call', 'mv', 'logs', 'caption', 'ack'].forEach(t => client.subscribe(base + t));
         sendCmd('requestStatus', '');
+        if (getDgApiKey()) {
+          sendCmd('setCaptionConfig', JSON.stringify({ apiKey: getDgApiKey(), autoStart: getDgAutoStart() }));
+        }
       });
 
       client.on('close', () => {
@@ -2444,6 +2638,8 @@
             renderMV(data.mv || null);
           } else if (sub === 'stats') {
             renderStats(data.stats || null);
+          } else if (sub === 'caption') {
+            handleIncomingCaption(data);
           }
         } catch (e) {}
       });
