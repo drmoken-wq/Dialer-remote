@@ -1895,8 +1895,7 @@
     }
 
     function copyCaptionTranscript() {
-      const full = [...capFinalLines, capInterimText].filter(Boolean).join('
-');
+      const full = [...capFinalLines, capInterimText].filter(Boolean).join('\n');
       if (!full) return;
       navigator.clipboard.writeText(full).then(() => showToast('📋 Copied transcript'));
     }
