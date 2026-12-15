@@ -1766,10 +1766,24 @@
       }
     }
 
+    function extractStreetName(rawAddr) {
+      let s = String(rawAddr || '').split(',')[0].trim();
+      if (!s) return '';
+      // Remove leading house/building number (e.g. "336 ", "123-A ", "0 ")
+      s = s.replace(/^(?:#\s*)?\d+[a-zA-Z0-9\/-]*\s+/, '').trim();
+      // Remove trailing Apt / Unit / Suite / # info
+      s = s.replace(/\s+(?:apt|apartment|unit|ste|suite|lot|bldg|building|fl|floor|#)\.?\s*[a-zA-Z0-9-]*$/i, '').trim();
+      return s || String(rawAddr || '').split(',')[0].trim();
+    }
+
     function speakField(field) {
       if (!currentProfile || !currentProfile[field]) return;
-      sendCmd('speakText', currentProfile[field]);
-      showToast('🔊 Speaking ' + field + '...');
+      const textToSpeak = (field === 'address')
+        ? extractStreetName(currentProfile[field])
+        : currentProfile[field];
+      if (!textToSpeak) return;
+      sendCmd('speakText', textToSpeak);
+      showToast('🔊 Speaking: ' + textToSpeak);
     }
 
     function copyField(field) {
