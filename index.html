@@ -983,7 +983,7 @@
       <button class="top-btn" onclick="openModal('logs')">📋 Logs</button>
       <button id="mvTopBtn" class="top-btn" onclick="toggleInlineMV()">🏠 MV</button>
       <button class="top-btn" onclick="openModal('stats')">📊 Stats</button>
-      <button class="top-btn" onclick="openModal('settings')" title="Download Path & Google Drive Settings">⚙️ Settings</button>
+      <button class="top-btn" onclick="openModal('settings')" title="Download Folder Settings">⚙️ Settings</button>
       <span id="roomTag" class="room-tag">ROOM: ----</span>
     </div>
   </header>
@@ -1031,7 +1031,7 @@
         <div class="call-header">
           <div style="display:flex;align-items:center;gap:8px;">
             <div id="callBadge" class="call-badge">⏳ Waiting</div>
-            <button id="driveSnapBtn" class="act-chip" style="display:none;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="captureAndUploadToDrive()" oncontextmenu="event.preventDefault(); openModal('settings');" title="Screenshot Profile + MV & upload to Drive (Right-click for Settings)">📸 Drive <span class="kbd" data-hk="driveSnap">Alt+S</span></button>
+            <button id="driveSnapBtn" class="act-chip" style="display:none;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="captureAndSaveSnap()" oncontextmenu="event.preventDefault(); openModal('settings');" title="Save Profile + MV screenshot to your local/synced folder (Right-click for Settings)">📸 Snap <span class="kbd" data-hk="driveSnap">Alt+S</span></button>
             <button id="closeProfileBtn" class="act-chip" style="display:none;border-color:rgba(239,68,68,0.5);color:#fca5a5;" onclick="sendCmd('closeProfile', ''); showToast('✕ Closing profile...');" title="Close open profile tab on ReadyMode">✕ Close</button>
           </div>
           <div id="callTimer" class="call-timer">00:00</div>
@@ -1229,7 +1229,7 @@
   <div id="modal-settings" class="modal-backdrop" onclick="if(event.target===this) closeModals()">
     <div class="modal-box">
       <div class="modal-hdr">
-        <span class="modal-title">⚙️ Storage &amp; Drive Settings</span>
+        <span class="modal-title">⚙️ Download Folder Settings</span>
         <div class="modal-actions">
           <button class="mini-btn" style="background:#10b981;border-color:#34d399;color:#052e16;" onclick="saveUserSettings()">💾 Save</button>
           <button class="mini-btn" onclick="closeModals()">✕</button>
@@ -1237,17 +1237,10 @@
       </div>
       <div class="modal-body">
         <div class="set-field">
-          <label class="set-label" for="setDownloadFolder">📁 Offline Audio Download Folder</label>
+          <label class="set-label" for="setDownloadFolder">📁 Offline Download Folder (Audio &amp; Screenshots)</label>
           <input id="setDownloadFolder" class="set-input" type="text" placeholder="My calls  (or paste C:\Users\...\Downloads\My calls)" />
-          <div class="set-hint">Subfolder inside Chrome's default <b>Downloads</b> directory (e.g. <code>My calls</code> or <code>Calls/2026</code>). Leave empty to save directly in Downloads.</div>
+          <div class="set-hint">Subfolder inside Chrome's default <b>Downloads</b> directory (e.g. <code>My calls</code> or <code>Calls/2026</code>). Both recordings and profile screenshots save here automatically. Leave empty to save directly in Downloads.</div>
         </div>
-
-        <div class="set-field">
-          <label class="set-label" for="setDriveFolder">📂 Google Drive Folder Link (or ID)</label>
-          <input id="setDriveFolder" class="set-input" type="text" placeholder="https://drive.google.com/drive/folders/..." />
-          <div class="set-hint">Paste the link to your Google Drive folder where profile screenshots will be uploaded.</div>
-        </div>
-
       </div>
     </div>
   </div>
@@ -1390,7 +1383,7 @@
         { id: 'speakName', label: '🔊 Speak Lead Name' },
         { id: 'speakAddress', label: '🔊 Speak Property Address' },
         { id: 'speakCounty', label: '🔊 Speak County' },
-        { id: 'driveSnap', label: '📸 Screenshot Profile + MV → Drive' }
+        { id: 'driveSnap', label: '📸 Save Profile + MV Screenshot' }
       ];
       dispositions.slice(0, 10).forEach((lbl, idx) => {
         items.push({ id: 'disp' + idx, label: '🏷️ Disposition: ' + lbl });
@@ -1537,38 +1530,16 @@
       return (stored === null) ? 'My calls' : stored.trim();
     }
 
-    function getDriveFolderUrl() {
-      return (localStorage.getItem('rm_drive_folder_url') || '').trim();
-    }
-
-    function extractDriveFolderId(input) {
-      const s = String(input || '').trim();
-      if (!s) return '';
-      const m = s.match(/\/folders\/([a-zA-Z0-9_-]+)/);
-      if (m) return m[1];
-      const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-      if (m2) return m2[1];
-      if (/^[a-zA-Z0-9_-]{15,}$/.test(s)) return s;
-      return '';
-    }
-
     function populateSettingsModal() {
       const dlEl = document.getElementById('setDownloadFolder');
-      const dfEl = document.getElementById('setDriveFolder');
       if (dlEl) dlEl.value = getDownloadFolder();
-      if (dfEl) dfEl.value = getDriveFolderUrl();
     }
 
     function saveUserSettings() {
       const dlVal = (document.getElementById('setDownloadFolder')?.value || '').trim();
-      const dfVal = (document.getElementById('setDriveFolder')?.value || '').trim();
-
       localStorage.setItem('rm_download_folder', dlVal);
-      if (dfVal) localStorage.setItem('rm_drive_folder_url', dfVal);
-      else localStorage.removeItem('rm_drive_folder_url');
-
       closeModals();
-      showToast('✅ Settings saved!');
+      showToast('✅ Folder saved!');
     }
 
     function saveCurrentAudio() {
@@ -1776,32 +1747,6 @@
     let mvInlineOpen = false;
     let isUploadingSnap = false;
 
-    const DEFAULT_DRIVE_WEBHOOK = 'https://script.google.com/macros/s/AKfycbzk62afFvFlBO64cvzgMrIXw1Mu4jb1DnFlMyCf57rJkNe1XF19r93_gf8j_5ON2aEW/exec';
-
-    function getDriveWebhookUrl() {
-      const fromUrl = (params.get('gas') || '').trim();
-      if (fromUrl) {
-        localStorage.setItem('rm_drive_webhook', fromUrl);
-        return fromUrl;
-      }
-      return (localStorage.getItem('rm_drive_webhook') || '').trim() || DEFAULT_DRIVE_WEBHOOK;
-    }
-
-    function configureDriveWebhook() {
-      const cur = getDriveWebhookUrl();
-      const next = prompt('Paste your Google Apps Script Web App URL (ends with /exec):', cur);
-      if (next === null) return '';
-      const cleaned = next.trim();
-      if (!cleaned) {
-        localStorage.removeItem('rm_drive_webhook');
-        showToast('Cleared Drive URL');
-        return '';
-      }
-      localStorage.setItem('rm_drive_webhook', cleaned);
-      showToast('☁️ Drive URL saved!');
-      return cleaned;
-    }
-
     function buildScreenshotFileName() {
       const prof = currentProfile || lastProfile || {};
       if (isRealOwnerName(prof.name)) {
@@ -1812,7 +1757,7 @@
       return [phonePart, statePart].filter(Boolean).join('_') || 'Lead_Profile';
     }
 
-    async function captureAndUploadToDrive(opts = {}) {
+    async function captureAndSaveSnap(opts = {}) {
       if (isUploadingSnap) return false;
       const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
       if (!hasLead) {
@@ -1824,20 +1769,12 @@
         return false;
       }
 
-      let webhookUrl = getDriveWebhookUrl();
-      if (!webhookUrl) {
-        openModal('settings');
-        showToast('⚙️ Please set your Drive Folder & Apps Script URL');
-        return false;
-      }
-
       isUploadingSnap = true;
       const btn = document.getElementById('driveSnapBtn');
       const oldBtnHtml = btn ? btn.innerHTML : '';
       if (btn) btn.textContent = '⏳ Saving...';
 
       try {
-        // If MV data hasn't been fetched for this lead yet, request it and wait briefly
         if (!currentMv && !opts.skipMvWait) {
           showToast('🔄 Fetching MV info...');
           sendCmd('refreshMV', '');
@@ -1847,7 +1784,6 @@
         const srcCard = document.getElementById('profileCard');
         const clone = srcCard.cloneNode(true);
 
-        // Style clone off-screen so full height (Profile + MV) renders cleanly with zero scrollbar
         clone.style.position = 'fixed';
         clone.style.left = '-9999px';
         clone.style.top = '0';
@@ -1858,13 +1794,11 @@
         clone.style.borderRadius = '16px';
         clone.style.boxShadow = 'none';
 
-        // Remove action buttons from header in screenshot for a clean card
         const cSnap = clone.querySelector('#driveSnapBtn');
         if (cSnap) cSnap.remove();
         const cClose = clone.querySelector('#closeProfileBtn');
         if (cClose) cClose.remove();
 
-        // Replace textarea with styled div so notes text renders completely without clipping
         const cTa = clone.querySelector('#callNotesInput');
         if (cTa) {
           const liveNotes = (document.getElementById('callNotesInput')?.value || '').trim();
@@ -1874,11 +1808,9 @@
           cTa.replaceWith(div);
         }
 
-        // Ensure MV inline card is visible in screenshot whenever MV data exists
         const cMv = clone.querySelector('#mvInlineCard');
         if (cMv && currentMv) {
           cMv.style.display = 'block';
-          // Hide sync/close buttons inside cloned MV card
           const mvActs = cMv.querySelector('.field-actions');
           if (mvActs) mvActs.remove();
         }
@@ -1886,7 +1818,7 @@
         document.body.appendChild(clone);
         const canvas = await html2canvas(clone, {
           backgroundColor: '#101726',
-          scale: 2,
+          scale: 1.5,
           useCORS: true,
           logging: false
         });
@@ -1894,23 +1826,14 @@
 
         const imageBase64 = canvas.toDataURL('image/png');
         const fileName = buildScreenshotFileName();
+        const folder = getDownloadFolder();
 
-        showToast('☁️ Uploading ' + fileName + '.png...');
-        const resp = await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ imageBase64, fileName, folderId: extractDriveFolderId(getDriveFolderUrl()), folderUrl: getDriveFolderUrl() })
-        });
-        const result = await resp.json().catch(() => ({ ok: resp.ok }));
-        if (result && result.ok) {
-          showToast('✅ Uploaded: ' + (result.fileName || (fileName + '.png')));
-          return true;
-        } else {
-          throw new Error((result && result.error) || ('HTTP ' + resp.status));
-        }
+        sendCmd('saveScreenshot', JSON.stringify({ imageBase64, fileName, folder }));
+        showToast('✅ Saved: ' + fileName + '.png');
+        return true;
       } catch (err) {
-        console.error('Drive upload error:', err);
-        showToast('❌ Upload failed: ' + String(err.message || err).slice(0, 60));
+        console.error('Screenshot save error:', err);
+        showToast('❌ Save failed: ' + String(err.message || err).slice(0, 60));
         return false;
       } finally {
         isUploadingSnap = false;
@@ -1925,12 +1848,6 @@
     async function runFullLeadSave(opts = {}) {
       if (isFullSaving) {
         showToast('⏳ Full save already in progress...');
-        return;
-      }
-      let webhookUrl = getDriveWebhookUrl();
-      if (!webhookUrl) {
-        openModal('settings');
-        showToast('⚙️ Please set your Drive Folder & Apps Script URL');
         return;
       }
 
@@ -1957,7 +1874,6 @@
         sendCmd('playHistoryRec', JSON.stringify({ dispo: opts.dispo || '' }));
         await wait(1300);
 
-        // Download recording to Downloads/My calls/<Owner or Phone_State>
         const prof = currentProfile || lastProfile || {};
         let recFileName = '';
         if (isRealOwnerName(prof.name)) {
@@ -1973,7 +1889,6 @@
         await wait(1200);
         sendCmd('stopAudio', '');
 
-        // Wait until ~7 seconds have elapsed since profile opened so MV tool finishes loading
         const elapsed = Date.now() - startTs;
         const remainBeforeSync = Math.max(0, 5600 - elapsed);
         if (remainBeforeSync > 0) {
@@ -1983,13 +1898,13 @@
         sendCmd('refreshMV', '');
         await wait(1500);
 
-        showToast('3/4 📸 Capturing Profile + MV → Drive...');
-        await captureAndUploadToDrive({ skipMvWait: true });
+        showToast('3/4 📸 Saving Profile + MV screenshot...');
+        await captureAndSaveSnap({ skipMvWait: true });
 
         showToast('4/4 ✕ Closing profile...');
         await wait(400);
         sendCmd('closeProfile', '');
-        showToast('✅ Done! Audio + Drive Screenshot saved');
+        showToast('✅ Done! Audio + Screenshot saved');
       } catch (err) {
         console.error('Full save error:', err);
         showToast('❌ Full save error');
@@ -2130,7 +2045,7 @@
       if (matched === 'speakName') { speakField('name'); return; }
       if (matched === 'speakAddress') { speakField('address'); return; }
       if (matched === 'speakCounty') { speakField('county'); return; }
-      if (matched === 'driveSnap') { captureAndUploadToDrive(); return; }
+      if (matched === 'driveSnap') { captureAndSaveSnap(); return; }
 
       if (matched.startsWith('disp')) {
         const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
