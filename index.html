@@ -1031,7 +1031,7 @@
         <div class="call-header">
           <div style="display:flex;align-items:center;gap:8px;">
             <div id="callBadge" class="call-badge">⏳ Waiting</div>
-            <button id="driveSnapBtn" class="act-chip" style="display:none;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="captureAndUploadToDrive()" oncontextmenu="event.preventDefault(); openModal('settings');" title="Screenshot Profile + MV & upload to Drive (Right-click to change Drive URL)">📸 Drive <span class="kbd" data-hk="driveSnap">Alt+S</span></button>
+            <button id="driveSnapBtn" class="act-chip" style="display:none;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="captureAndUploadToDrive()" oncontextmenu="event.preventDefault(); openModal('settings');" title="Screenshot Profile + MV & upload to Drive (Right-click for Settings)">📸 Drive <span class="kbd" data-hk="driveSnap">Alt+S</span></button>
             <button id="closeProfileBtn" class="act-chip" style="display:none;border-color:rgba(239,68,68,0.5);color:#fca5a5;" onclick="sendCmd('closeProfile', ''); showToast('✕ Closing profile...');" title="Close open profile tab on ReadyMode">✕ Close</button>
           </div>
           <div id="callTimer" class="call-timer">00:00</div>
@@ -1212,7 +1212,7 @@
       <div class="modal-hdr" style="flex-wrap:wrap;gap:8px;">
         <span class="modal-title">⌨️ Customize Hotkeys</span>
         <div class="modal-actions" style="flex-wrap:wrap;">
-          <button class="mini-btn" onclick="openModal('settings')">☁️ Drive URL</button>
+          <button class="mini-btn" onclick="openModal('settings')">⚙️ Settings</button>
           <button id="hkMasterToggle" class="mini-btn" onclick="toggleHotkeys()">Enabled: ON</button>
           <button class="mini-btn danger" onclick="resetHotkeys()">↺ Reset Defaults</button>
           <button class="mini-btn" onclick="stopRecordingHotkey(); closeModals()">✕</button>
@@ -1248,11 +1248,6 @@
           <div class="set-hint">Paste the link to your Google Drive folder where profile screenshots will be uploaded.</div>
         </div>
 
-        <div class="set-field">
-          <label class="set-label" for="setDriveWebhook">☁️ Google Apps Script Web App URL (/exec)</label>
-          <input id="setDriveWebhook" class="set-input" type="text" placeholder="https://script.google.com/macros/s/.../exec" />
-          <div class="set-hint">Your deployed Apps Script <code>/exec</code> URL that handles uploading screenshots to your Drive folder.</div>
-        </div>
       </div>
     </div>
   </div>
@@ -1560,23 +1555,17 @@
     function populateSettingsModal() {
       const dlEl = document.getElementById('setDownloadFolder');
       const dfEl = document.getElementById('setDriveFolder');
-      const whEl = document.getElementById('setDriveWebhook');
       if (dlEl) dlEl.value = getDownloadFolder();
       if (dfEl) dfEl.value = getDriveFolderUrl();
-      if (whEl) whEl.value = getDriveWebhookUrl();
     }
 
     function saveUserSettings() {
       const dlVal = (document.getElementById('setDownloadFolder')?.value || '').trim();
       const dfVal = (document.getElementById('setDriveFolder')?.value || '').trim();
-      const whVal = (document.getElementById('setDriveWebhook')?.value || '').trim();
 
       localStorage.setItem('rm_download_folder', dlVal);
       if (dfVal) localStorage.setItem('rm_drive_folder_url', dfVal);
       else localStorage.removeItem('rm_drive_folder_url');
-
-      if (whVal) localStorage.setItem('rm_drive_webhook', whVal);
-      else localStorage.removeItem('rm_drive_webhook');
 
       closeModals();
       showToast('✅ Settings saved!');
@@ -1787,13 +1776,15 @@
     let mvInlineOpen = false;
     let isUploadingSnap = false;
 
+    const DEFAULT_DRIVE_WEBHOOK = 'https://script.google.com/macros/s/AKfycbzk62afFvFlBO64cvzgMrIXw1Mu4jb1DnFlMyCf57rJkNe1XF19r93_gf8j_5ON2aEW/exec';
+
     function getDriveWebhookUrl() {
       const fromUrl = (params.get('gas') || '').trim();
       if (fromUrl) {
         localStorage.setItem('rm_drive_webhook', fromUrl);
         return fromUrl;
       }
-      return (localStorage.getItem('rm_drive_webhook') || '').trim();
+      return (localStorage.getItem('rm_drive_webhook') || '').trim() || DEFAULT_DRIVE_WEBHOOK;
     }
 
     function configureDriveWebhook() {
