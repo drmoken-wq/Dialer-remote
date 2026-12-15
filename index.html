@@ -804,6 +804,104 @@
     .kv-k { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
     .kv-v { font-size: 15px; font-weight: 800; color: #fff; }
 
+    /* ReadyMode-style Agent Report Table */
+    #modal-stats .modal-box {
+      max-width: 960px;
+    }
+    .rm-report-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: 6px;
+      border: 1px solid #3f465e;
+      background: #141722;
+    }
+    .rm-report-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .rm-report-table th {
+      position: relative;
+      padding: 10px 14px;
+      background: linear-gradient(180deg, #1e2230 0%, #171a26 100%);
+      color: #8cc4f8;
+      font-weight: 600;
+      border-right: 1px solid #383e54;
+      border-bottom: 1px solid #383e54;
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .rm-report-table th:last-child,
+    .rm-report-table td:last-child {
+      border-right: none;
+    }
+    .rm-report-table th:hover {
+      background: #252b3d;
+      color: #bae6fd;
+    }
+    .rm-report-table th .rm-col-x {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-left: 8px;
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      font-size: 11px;
+      color: #94a3b8;
+      opacity: 0.55;
+      transition: all 0.12s ease;
+    }
+    .rm-report-table th:hover .rm-col-x {
+      opacity: 1;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.18);
+    }
+    .rm-report-table td {
+      padding: 10px 14px;
+      background: #1b1f2c;
+      color: #e2e8f0;
+      font-weight: 500;
+      border-right: 1px solid #383e54;
+    }
+    .rm-col-menu {
+      position: fixed;
+      z-index: 250;
+      min-width: 150px;
+      background: #11131a;
+      border: 1px solid #383e54;
+      border-radius: 8px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      padding: 4px;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .rm-col-menu.open { display: flex; }
+    .rm-col-menu button {
+      width: 100%;
+      text-align: left;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: #f1f5f9;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .rm-col-menu button:hover { background: #1e293b; }
+    .rm-col-menu button.danger:hover { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+    .rm-report-hint {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      margin-top: 6px;
+    }
+
     .toast {
       position: fixed;
       bottom: 18px;
@@ -1201,9 +1299,10 @@
   <!-- STATS MODAL -->
   <div id="modal-stats" class="modal-backdrop" onclick="if(event.target===this) closeModals()">
     <div class="modal-box">
-      <div class="modal-hdr">
+      <div class="modal-hdr" style="flex-wrap:wrap;gap:8px;">
         <span class="modal-title">📊 Agent Report</span>
-        <div class="modal-actions">
+        <div class="modal-actions" style="flex-wrap:wrap;">
+          <button id="restoreReportColsBtn" class="mini-btn" style="display:none;" onclick="restoreAllReportCols()">↺ Restore Columns</button>
           <button class="mini-btn" onclick="sendCmd('refreshStats', '')">↻ Sync Report</button>
           <button class="mini-btn" onclick="closeModals()">✕</button>
         </div>
@@ -1213,6 +1312,7 @@
       </div>
     </div>
   </div>
+  <div id="rmColMenu" class="rm-col-menu"></div>
 
   <!-- HOTKEYS MODAL -->
   <div id="modal-hotkeys" class="modal-backdrop" onclick="if(event.target===this) { stopRecordingHotkey(); closeModals(); }">
@@ -1977,16 +2077,150 @@
       }).join('') + '</div>';
     }
 
+    let lastStatsData = null;
+
+    const REPORT_COL_ORDER = [
+      { key: 'dayDate', label: 'Day/date' },
+      { key: 'name', label: 'Name' },
+      { key: 'payable', label: 'Payable (t)' },
+      { key: 'breakTime', label: 'Break (t)' },
+      { key: 'meeting', label: 'Meeting (t)' },
+      { key: 'leadSub', label: 'Lead Submission (t)' },
+      { key: 'leads', label: 'Leads' },
+      { key: 'wrap', label: 'Ready:Wrap Time' }
+    ];
+
+    function getHiddenReportCols() {
+      try {
+        const arr = JSON.parse(localStorage.getItem('rm_report_hidden_cols') || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) { return []; }
+    }
+
+    function setHiddenReportCols(arr) {
+      localStorage.setItem('rm_report_hidden_cols', JSON.stringify(arr));
+    }
+
+    function getCustomReportLabels() {
+      try {
+        const obj = JSON.parse(localStorage.getItem('rm_report_col_labels') || '{}');
+        return (obj && typeof obj === 'object') ? obj : {};
+      } catch (e) { return {}; }
+    }
+
+    function setCustomReportLabels(obj) {
+      localStorage.setItem('rm_report_col_labels', JSON.stringify(obj));
+    }
+
+    function closeReportColMenu() {
+      const menu = document.getElementById('rmColMenu');
+      if (menu) menu.classList.remove('open');
+    }
+
+    function removeReportCol(colKey) {
+      closeReportColMenu();
+      const hidden = getHiddenReportCols();
+      if (!hidden.includes(colKey)) {
+        hidden.push(colKey);
+        setHiddenReportCols(hidden);
+      }
+      renderStats(lastStatsData);
+      showToast('Column removed');
+    }
+
+    function renameReportCol(colKey, currentLabel) {
+      closeReportColMenu();
+      const next = prompt('Rename column:', currentLabel);
+      if (next === null) return;
+      const trimmed = next.trim();
+      const labels = getCustomReportLabels();
+      if (trimmed) labels[colKey] = trimmed;
+      else delete labels[colKey];
+      setCustomReportLabels(labels);
+      renderStats(lastStatsData);
+    }
+
+    function restoreAllReportCols() {
+      closeReportColMenu();
+      localStorage.removeItem('rm_report_hidden_cols');
+      localStorage.removeItem('rm_report_col_labels');
+      renderStats(lastStatsData);
+      showToast('↺ All columns restored');
+    }
+
+    function openReportColMenu(e, colKey, colLabel) {
+      e.stopPropagation();
+      const menu = document.getElementById('rmColMenu');
+      if (!menu) return;
+      menu.innerHTML = `
+        <button class="danger" onclick="removeReportCol('${escapeHtml(colKey)}')">Remove</button>
+        <button onclick="renameReportCol('${escapeHtml(colKey)}', '${escapeHtml(colLabel)}')">Rename</button>
+      `;
+      const rect = e.currentTarget.getBoundingClientRect();
+      menu.style.left = Math.min(rect.left, window.innerWidth - 165) + 'px';
+      menu.style.top = (rect.bottom + 4) + 'px';
+      menu.classList.add('open');
+    }
+
+    document.addEventListener('click', () => closeReportColMenu());
+
     function renderStats(stats) {
+      lastStatsData = stats || null;
       const body = document.getElementById('statsBody');
+      const restoreBtn = document.getElementById('restoreReportColsBtn');
+      const hidden = getHiddenReportCols();
+      const customLabels = getCustomReportLabels();
+
+      if (restoreBtn) {
+        const hasCustom = hidden.length > 0 || Object.keys(customLabels).length > 0;
+        restoreBtn.style.display = hasCustom ? 'inline-block' : 'none';
+      }
+
       if (!stats) {
         body.innerHTML = '<div style="color:var(--text-muted);font-size:13px;">No report data yet. Click ↻ Sync Report.</div>';
         return;
       }
-      const entries = Object.entries(stats);
-      body.innerHTML = '<div class="kv-grid">' + entries.map(([k, v]) =>
-        `<div class="kv-card"><div class="kv-k">${escapeHtml(k)}</div><div class="kv-v">${escapeHtml(String(v))}</div></div>`
-      ).join('') + '</div>';
+
+      // Build ordered column list matching ReadyMode dialer table + any extra keys
+      const dataMap = { dayDate: 'Today', ...stats };
+      const knownKeys = new Set(REPORT_COL_ORDER.map(c => c.key));
+      const cols = [];
+
+      REPORT_COL_ORDER.forEach(c => {
+        if (c.key === 'dayDate' || Object.prototype.hasOwnProperty.call(stats, c.key)) {
+          cols.push({ key: c.key, label: customLabels[c.key] || c.label, val: dataMap[c.key] });
+        }
+      });
+
+      Object.keys(stats).forEach(k => {
+        if (!knownKeys.has(k)) {
+          cols.push({ key: k, label: customLabels[k] || k, val: stats[k] });
+        }
+      });
+
+      const visibleCols = cols.filter(c => !hidden.includes(c.key));
+      if (!visibleCols.length) {
+        body.innerHTML = '<div style="color:var(--text-muted);font-size:13px;">All columns are hidden. Click <b>↺ Restore Columns</b> to show them again.</div>';
+        return;
+      }
+
+      const ths = visibleCols.map(c => `
+        <th onclick="openReportColMenu(event, '${escapeHtml(c.key)}', '${escapeHtml(c.label)}')" title="Click to Remove or Rename">
+          ${escapeHtml(c.label)}<span class="rm-col-x" onclick="event.stopPropagation(); removeReportCol('${escapeHtml(c.key)}')" title="Remove column">×</span>
+        </th>
+      `).join('');
+
+      const tds = visibleCols.map(c => `<td>${escapeHtml(String(c.val ?? '-'))}</td>`).join('');
+
+      body.innerHTML = `
+        <div class="rm-report-wrap">
+          <table class="rm-report-table">
+            <thead><tr>${ths}</tr></thead>
+            <tbody><tr>${tds}</tr></tbody>
+          </table>
+        </div>
+        <div class="rm-report-hint">Click any column header to <b>Remove</b> or <b>Rename</b> it (or click <b>×</b> directly).</div>
+      `;
     }
 
     function escapeHtml(s) {
@@ -2004,6 +2238,7 @@
       if (name === 'settings') populateSettingsModal();
     }
     function closeModals() {
+      closeReportColMenu();
       document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
     }
 
