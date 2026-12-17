@@ -1888,8 +1888,12 @@
       updateCaptionStatusUI('live');
       if (data.text) {
         if (data.isFinal) {
-          capFinalLines.push(data.text);
-          if (capFinalLines.length > 40) capFinalLines.shift();
+          const cleanText = String(data.text).trim();
+          const lastLine = capFinalLines.length ? capFinalLines[capFinalLines.length - 1] : '';
+          if (cleanText && cleanText !== lastLine) {
+            capFinalLines.push(cleanText);
+            if (capFinalLines.length > 40) capFinalLines.shift();
+          }
           capInterimText = '';
         } else {
           capInterimText = data.text;
