@@ -461,6 +461,42 @@
     .disp-btn.sent {
       box-shadow: 0 0 0 2px #fff;
     }
+    .disp-btn.suggested {
+      border-color: #fbbf24 !important;
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.55), 0 0 18px rgba(245, 158, 11, 0.28);
+    }
+    .disp-btn.suggested::after {
+      content: '💡 Suggested';
+      position: absolute;
+      top: 8px;
+      left: 10px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      color: #fef3c7;
+      background: rgba(217, 119, 6, 0.85);
+      border: 1px solid rgba(251, 191, 36, 0.65);
+      padding: 2px 6px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+    .disp-suggest-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 7px 11px;
+      border-radius: var(--radius-sm);
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .disp-suggest-bar.show {
+      display: flex;
+    }
 
     .disp-top {
       width: 100%;
@@ -1227,6 +1263,10 @@
           <span class="section-title">Dispositions</span>
           <span class="disp-hint-desktop" style="font-size:11px;color:var(--text-dim);">Click or use Hotkeys</span>
         </div>
+        <div id="dispSuggestBar" class="disp-suggest-bar">
+          <span id="dispSuggestText">💡 Suggested: —</span>
+          <button class="act-chip" style="padding:2px 7px;font-size:10px;" onclick="clearDispSuggestion()">✕</button>
+        </div>
         <div id="dispGrid" class="disp-grid"></div>
       </div>
     </section>
@@ -1878,6 +1918,198 @@
       feed.scrollTop = feed.scrollHeight;
     }
 
+
+    // ===== SMART DISPOSITION SUGGESTION ENGINE =====
+    let _suggestedDisp = '';
+    let _suggestedReason = '';
+    let _silenceTimer = null;
+    let _lastCaptionActivityTs = 0;
+    let _heardOffer = false;
+    let _lastCallDurationSec = 0;
+
+    const DISPO_RULES = [
+      {
+        match: 'do not call',
+        label: 'Do Not Call',
+        phrases: [
+          'do not call', 'dont call', "don't call", 'stop calling', 'take me off',
+          'remove my number', 'remove me', 'put me on the list', 'dnc',
+          'never call', 'quit calling', 'harassing', 'harassment', 'sue you',
+          'report you', 'police', 'lawyer', 'attorney', 'fcc', 'ftc',
+          'fuck off', 'go to hell', 'leave me alone', 'lose my number',
+          'stop contacting', 'unsolicited', 'scam', 'fraud', 'blocked', 'blocking'
+        ]
+      },
+      {
+        match: 'wrong number',
+        label: 'Wrong Number',
+        phrases: [
+          'wrong number', 'wrong person', 'no one by that name', 'nobody here',
+          "don't live here", 'dont live here', 'moved out', 'never owned',
+          'dont own', "don't own", 'not my property', 'sold it years ago',
+          'who is that', 'never heard of', 'you got the wrong', 'mistaken'
+        ]
+      },
+      {
+        match: 'foreign language',
+        label: 'Foreign Language Speaker',
+        phrases: [
+          'no english', "don't speak english", 'dont speak english', 'spanish',
+          'espanol', 'habla espanol', 'no entiendo', 'translator', 'interpreter',
+          'portuguese', 'chinese', 'vietnamese', 'russian', 'arabic', 'french'
+        ]
+      },
+      {
+        match: 'business number',
+        label: 'Business Number',
+        phrases: [
+          'press 1', 'press 2', 'press 3', 'press 0', 'extension', 'office hours',
+          'hours of operation', 'thank you for calling', 'for sales', 'for billing',
+          'customer service', 'representative', 'main menu', 'department',
+          'automated menu', 'dial by name', 'front desk', 'reception'
+        ]
+      },
+      {
+        match: 'voicemail',
+        label: 'Voicemail',
+        phrases: [
+          'voicemail', 'voice mail', 'leave a message', 'leave your name',
+          'leave your number', 'at the tone', 'after the tone', 'after the beep',
+          'record your message', 'mailbox is full', 'mailbox', 'google voice',
+          'not available right now', 'unavailable', 'cannot come to the phone',
+          'unable to take your call', 'please leave', 'forwarded to', 'subscriber',
+          'call cannot be completed', 'number you have reached', 'is not in service',
+          'recording this call', 'say who you are', 'who you are and'
+        ]
+      },
+      {
+        match: 'buyer',
+        label: 'Buyer Lead',
+        phrases: [
+          'looking to buy', 'want to buy', 'buy more', 'buying property',
+          'i am a buyer', "i'm a buyer", 'investor', 'looking for deals',
+          'send me deals', 'buyers list', 'cash buyer'
+        ]
+      },
+      {
+        match: 'interested',
+        label: 'Interested',
+        phrases: [
+          'how much', 'make an offer', "what's your offer", 'whats your offer',
+          'send me an offer', 'give me an offer', 'asking price', 'open to offers',
+          'willing to sell', 'might sell', 'thinking about selling', 'email me',
+          'send me the details', 'cash offer sounds', 'let me hear it',
+          'i would sell', "i'd sell", 'yeah sure', 'how does it work', 'tell me more'
+        ]
+      },
+      {
+        match: 'callback',
+        label: 'Callback',
+        phrases: [
+          'call me back', 'call back', 'call later', 'try me later', 'busy right now',
+          'at work', 'in a meeting', 'driving', 'on the road', 'dinner',
+          'call tomorrow', 'call tonight', 'this evening', 'next week',
+          'after 5', 'after work', 'bad time', 'not a good time', 'give me a call'
+        ]
+      },
+      {
+        match: 'not interested',
+        label: 'Not interested',
+        phrases: [
+          'not interested', 'no thank you', 'no thanks', 'not selling',
+          'not for sale', 'already sold', 'keeping it', 'pass it down',
+          'family property', 'not looking to sell', 'no plans to sell',
+          'not right now', 'happy with it', "don't want to sell", 'dont want to sell',
+          'we are good', "i'm good", 'no interest', 'definitely not', 'nope'
+        ]
+      }
+    ];
+
+    const OFFER_KEYWORDS = [
+      'offer', 'cash offer', 'buy your property', 'buy your land', 'buy your house',
+      'make you an offer', 'fair cash offer', 'interested in selling', 'purchase your'
+    ];
+
+    function findDispButtonByMatch(matchKey) {
+      const mk = String(matchKey || '').toLowerCase();
+      return Array.from(document.querySelectorAll('.disp-btn')).find(b => {
+        const txt = (b.querySelector('.disp-lbl')?.textContent || '').toLowerCase();
+        if (mk === 'interested') return txt.includes('interested') && !txt.includes('not');
+        return txt.includes(mk);
+      }) || null;
+    }
+
+    function clearDispSuggestion() {
+      _suggestedDisp = '';
+      _suggestedReason = '';
+      document.querySelectorAll('.disp-btn.suggested').forEach(b => b.classList.remove('suggested'));
+      const bar = document.getElementById('dispSuggestBar');
+      if (bar) bar.classList.remove('show');
+    }
+
+    function setDispSuggestion(matchKey, reason) {
+      const btn = findDispButtonByMatch(matchKey);
+      if (!btn) return;
+      const lbl = btn.querySelector('.disp-lbl')?.textContent || matchKey;
+      _suggestedDisp = lbl;
+      _suggestedReason = reason || '';
+      document.querySelectorAll('.disp-btn.suggested').forEach(b => b.classList.remove('suggested'));
+      btn.classList.add('suggested');
+      const bar = document.getElementById('dispSuggestBar');
+      const txt = document.getElementById('dispSuggestText');
+      if (txt) txt.textContent = `💡 Suggested: ${lbl}` + (reason ? ` (${reason})` : '');
+      if (bar) bar.classList.add('show');
+    }
+
+    function resetSilenceTimer() {
+      clearTimeout(_silenceTimer);
+      if (!callActive) return;
+      _silenceTimer = setTimeout(() => {
+        if (!callActive) return;
+        const idleMs = Date.now() - (_lastCaptionActivityTs || callStartTs || Date.now());
+        if (idleMs >= 9800 && !_suggestedDisp) {
+          setDispSuggestion('dead', '10s silence');
+        }
+      }, 10000);
+    }
+
+    function analyzeTranscriptForDispo(latestText = '') {
+      const fullText = [...capFinalLines, capInterimText, latestText].join(' ').toLowerCase();
+      if (!fullText.trim()) return;
+
+      if (OFFER_KEYWORDS.some(k => fullText.includes(k))) {
+        _heardOffer = true;
+      }
+
+      for (const rule of DISPO_RULES) {
+        const hit = rule.phrases.find(p => fullText.includes(p));
+        if (hit) {
+          setDispSuggestion(rule.match, `"${hit}"`);
+          return;
+        }
+      }
+    }
+
+    function applyCallEndFallbackSuggestion() {
+      // If a strong keyword rule already matched, keep it
+      if (_suggestedDisp && !['Dead Call'].includes(_suggestedDisp)) return;
+      const wordCount = [...capFinalLines, capInterimText].join(' ').trim().split(/\s+/).filter(Boolean).length;
+      if (wordCount === 0 && _lastCallDurationSec >= 9) {
+        setDispSuggestion('dead', 'Silent call');
+        return;
+      }
+      if (_heardOffer) {
+        setDispSuggestion('not interested', 'Hung up after offer');
+        return;
+      }
+      // Fallback when only the lead's audio is captured (no mic)
+      if (_lastCallDurationSec >= 18 && wordCount >= 4) {
+        setDispSuggestion('not interested', 'Hung up mid-pitch');
+      } else {
+        setDispSuggestion('not available', 'Hung up before offer');
+      }
+    }
+
     function handleIncomingCaption(data) {
       if (!data) return;
       if (data.state === 'error' || data.state === 'stopped') {
@@ -1887,6 +2119,11 @@
       if (!capInlineOpen) toggleInlineCaptions(true);
       updateCaptionStatusUI('live');
       if (data.text) {
+        _lastCaptionActivityTs = Date.now();
+        if (_suggestedDisp && _suggestedDisp.toLowerCase().includes('dead')) {
+          clearDispSuggestion();
+        }
+        resetSilenceTimer();
         if (data.isFinal) {
           const cleanText = String(data.text).trim();
           const lastLine = capFinalLines.length ? capFinalLines[capFinalLines.length - 1] : '';
@@ -1899,6 +2136,7 @@
           capInterimText = data.text;
         }
         renderCaptionFeed();
+        analyzeTranscriptForDispo(data.text);
       }
     }
 
@@ -1961,7 +2199,12 @@
         if (!callStartTs) {
           capFinalLines = [];
           capInterimText = '';
+          _heardOffer = false;
+          _lastCallDurationSec = 0;
+          _lastCaptionActivityTs = Date.now();
+          clearDispSuggestion();
           renderCaptionFeed();
+          resetSilenceTimer();
         }
         card.classList.add('on-call');
         badge.className = 'call-badge live';
@@ -1982,6 +2225,11 @@
         badge.className = 'call-badge';
         const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
         badge.textContent = hasLead ? '📋 Profile Open' : '⏳ Waiting';
+        clearTimeout(_silenceTimer);
+        if (callStartTs > 0) {
+          _lastCallDurationSec = Math.floor((Date.now() - callStartTs) / 1000);
+          applyCallEndFallbackSuggestion();
+        }
         clearInterval(timerInt);
         callStartTs = 0;
         timerEl.textContent = '00:00';
