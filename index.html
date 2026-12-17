@@ -2604,10 +2604,19 @@
       }
     });
 
+    const _cmdLastSent = {};
     function sendCmd(action, label) {
       if (!client || !client.connected || !room) {
         showToast('Not connected to dialer');
         return;
+      }
+      // Deduplicate rapid saveAudio / saveScreenshot sends (within 4 seconds)
+      if (action === 'saveAudio' || action === 'saveScreenshot') {
+        const now = Date.now();
+        if (_cmdLastSent[action] && (now - _cmdLastSent[action]) < 4000) {
+          return;
+        }
+        _cmdLastSent[action] = now;
       }
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       client.publish(`rm-dialer-remote/${room}/cmd`, JSON.stringify({ id, action, label }));
