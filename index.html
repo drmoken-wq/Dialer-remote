@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-clean-v3 -->
+<!-- dialer-remote-groq-v4 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -1383,6 +1383,7 @@
             </div>
           </div>
           <div id="capFeed" class="cap-feed"><span style="color:var(--text-dim);">Click ▶ Start (or enable Auto-start in ⚙️ Settings) to see live captions from the call...</span></div>
+          <div id="aiReasonBar" style="display:none;margin-top:7px;padding:6px 10px;border-radius:7px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);font-size:11.5px;color:#6ee7b7;font-weight:700;"></div>
         </div>
 
         <!-- ACTIVE LEAD VIEW -->
@@ -1603,13 +1604,17 @@
         </div>
 
         <div class="set-field">
-          <label class="set-label" for="setGeminiApiKey">✨ Gemini AI Disposition Key (Smart Context Engine)</label>
-          <input id="setGeminiApiKey" class="set-input" type="password" placeholder="Paste Gemini API key (e.g. AIza... or AQ...)" />
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <label class="set-label" for="setGroqApiKey">⚡ Groq AI Disposition Key (Llama 3.1 8B — ~0.2s)</label>
+            <button type="button" class="mini-btn" style="padding:4px 9px;font-size:11px;" onclick="testGroqApiKey()">🧪 Test Key</button>
+          </div>
+          <input id="setGroqApiKey" class="set-input" type="password" placeholder="Paste your Groq API key (gsk_...) from console.groq.com" />
+          <div id="groqTestResult" class="set-hint" style="display:none;font-weight:700;"></div>
           <label style="display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:var(--text-main);cursor:pointer;">
-            <input id="setGeminiEnabled" type="checkbox" style="width:15px;height:15px;accent-color:#10b981;" />
-            <span>Enable Gemini 2.5 Flash-Lite AI for live disposition suggestions (with instant local fallback)</span>
+            <input id="setGroqEnabled" type="checkbox" style="width:15px;height:15px;accent-color:#10b981;" />
+            <span>Enable Groq AI (Llama 3.1 8B Instant) — disables regex guessing while active</span>
           </label>
-          <div class="set-hint">Analyzes homeowner-only transcript using your 10 SOP rules. Falls back to local rules automatically if offline or rate-limited.</div>
+          <div class="set-hint">Free &amp; ultra-fast at <code>console.groq.com</code>. Analyzes homeowner-only speech using your 10 SOP rules. Dead Call timer &amp; VM Beep stay instant locally.</div>
         </div>
 
         <div class="set-field">
@@ -1980,14 +1985,72 @@
       return localStorage.getItem('rm_dg_auto_start') === '1';
     }
 
-    function getGeminiApiKey() {
-      return (localStorage.getItem('rm_gemini_api_key') || '').trim();
+    function getGroqApiKey() {
+      return (localStorage.getItem('rm_groq_api_key') || '').trim();
     }
 
-    function getGeminiEnabled() {
-      const stored = localStorage.getItem('rm_gemini_enabled');
-      if (stored === null) return !!getGeminiApiKey();
+    function getGroqEnabled() {
+      const stored = localStorage.getItem('rm_groq_enabled');
+      if (stored === null) return !!getGroqApiKey();
       return stored === '1';
+    }
+
+    function setAiReasonUI(text, isError = false) {
+      const el = document.getElementById('aiReasonBar');
+      if (!el) return;
+      if (!text) {
+        el.style.display = 'none';
+        el.textContent = '';
+        return;
+      }
+      el.style.display = 'block';
+      el.textContent = text;
+      el.style.background = isError ? 'rgba(239,68,68,0.14)' : 'rgba(16,185,129,0.12)';
+      el.style.borderColor = isError ? 'rgba(239,68,68,0.45)' : 'rgba(16,185,129,0.35)';
+      el.style.color = isError ? '#fca5a5' : '#6ee7b7';
+    }
+
+    async function testGroqApiKey() {
+      const key = (document.getElementById('setGroqApiKey')?.value || '').trim();
+      const resEl = document.getElementById('groqTestResult');
+      if (resEl) {
+        resEl.style.display = 'block';
+        resEl.style.color = '#93c5fd';
+        resEl.textContent = '⏳ Testing Groq key...';
+      }
+      if (!key) {
+        if (resEl) { resEl.style.color = '#fca5a5'; resEl.textContent = '❌ Paste your Groq API key (gsk_...) first.'; }
+        return;
+      }
+      const t0 = performance.now();
+      try {
+        const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + key
+          },
+          body: JSON.stringify({
+            model: 'llama-3.1-8b-instant',
+            temperature: 0,
+            max_tokens: 30,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: 'Return JSON: {"ok": true}' },
+              { role: 'user', content: 'ping' }
+            ]
+          })
+        });
+        const ms = Math.round(performance.now() - t0);
+        if (!resp.ok) {
+          const errTxt = await resp.text().catch(() => '');
+          if (resEl) { resEl.style.color = '#fca5a5'; resEl.textContent = `❌ Error ${resp.status}: ${errTxt.slice(0, 120)}`; }
+          return;
+        }
+        if (resEl) { resEl.style.color = '#6ee7b7'; resEl.textContent = `✅ Groq Connected! (${ms}ms — llama-3.1-8b-instant)`; }
+      } catch (e) {
+        if (resEl) { resEl.style.color = '#fca5a5'; resEl.textContent = '❌ Network error: ' + String(e.message || e); }
+      }
     }
 
     const DEFAULT_AUTO_CLICK = {
@@ -2084,13 +2147,14 @@
       const dlEl = document.getElementById('setDownloadFolder');
       const dgEl = document.getElementById('setDgApiKey');
       const autoEl = document.getElementById('setDgAutoStart');
-      const gemKeyEl = document.getElementById('setGeminiApiKey');
-      const gemEnEl = document.getElementById('setGeminiEnabled');
+      const groqKeyEl = document.getElementById('setGroqApiKey');
+      const groqEnEl = document.getElementById('setGroqEnabled');
       if (dlEl) dlEl.value = getDownloadFolder();
       if (dgEl) dgEl.value = getDgApiKey();
       if (autoEl) autoEl.checked = getDgAutoStart();
-      if (gemKeyEl) gemKeyEl.value = getGeminiApiKey();
-      if (gemEnEl) gemEnEl.checked = getGeminiEnabled();
+      if (groqKeyEl) groqKeyEl.value = getGroqApiKey();
+      if (groqEnEl) groqEnEl.checked = getGroqEnabled();
+      const tr = document.getElementById('groqTestResult'); if (tr) tr.style.display = 'none';
 
       const ac = getAutoClickConfig();
       const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
@@ -2107,15 +2171,15 @@
       const dlVal = (document.getElementById('setDownloadFolder')?.value || '').trim();
       const dgVal = (document.getElementById('setDgApiKey')?.value || '').trim();
       const autoVal = !!document.getElementById('setDgAutoStart')?.checked;
-      const gemKeyVal = (document.getElementById('setGeminiApiKey')?.value || '').trim();
-      const gemEnVal = !!document.getElementById('setGeminiEnabled')?.checked;
+      const groqKeyVal = (document.getElementById('setGroqApiKey')?.value || '').trim();
+      const groqEnVal = !!document.getElementById('setGroqEnabled')?.checked;
 
       localStorage.setItem('rm_download_folder', dlVal);
       if (dgVal) localStorage.setItem('rm_dg_api_key', dgVal);
       else localStorage.removeItem('rm_dg_api_key');
       localStorage.setItem('rm_dg_auto_start', autoVal ? '1' : '0');
-      localStorage.setItem('rm_gemini_api_key', gemKeyVal);
-      localStorage.setItem('rm_gemini_enabled', gemEnVal ? '1' : '0');
+      localStorage.setItem('rm_groq_api_key', groqKeyVal);
+      localStorage.setItem('rm_groq_enabled', groqEnVal ? '1' : '0');
 
       const parseSec = (id, fallback) => {
         const v = parseFloat(document.getElementById(id)?.value);
@@ -2926,14 +2990,14 @@
       };
     }
 
-    // ===== LIGHTWEIGHT GEMINI AI DISPOSITION CLASSIFIER (WITH LOCAL FALLBACK) =====
+    // ===== LIGHTWEIGHT GROQ AI DISPOSITION CLASSIFIER (LLAMA 3.1 8B INSTANT) =====
     let _aiDebounceTimer = null;
     let _aiAbortCtrl = null;
     let _aiCallGen = 0;
     let _aiLastAnalyzedTranscript = '';
     let _aiDecidedDispo = '';
 
-    const GEMINI_DISPO_SYSTEM_PROMPT = `You are a real-time cold-calling disposition classifier for US real estate wholesaling (vacant land and houses).
+    const GROQ_DISPO_SYSTEM_PROMPT = `You are a real-time cold-calling disposition classifier for US real estate wholesaling (vacant land and houses).
 You ONLY hear the HOMEOWNER's side of the call (the agent's mic is NOT transcribed).
 Choose the single best disposition from this exact list, OR return null if the homeowner's intent is still unclear/ambiguous:
 ["Interested", "Not interested", "Voicemail", "Callback", "Not Available", "Dead Call", "Do Not Call", "Wrong Number", "Duplicate Lead", "Unqualified Lead", "Business Number", "Foreign Language Speaker", "Buyer Lead"]
@@ -2974,9 +3038,9 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
       return '';
     }
 
-    async function queryGeminiForDispo(transcriptText, genId) {
-      const apiKey = getGeminiApiKey();
-      if (!apiKey || !getGeminiEnabled()) return null;
+    async function queryGroqForDispo(transcriptText, genId) {
+      const apiKey = getGroqApiKey();
+      if (!apiKey || !getGroqEnabled()) return null;
       const clean = String(transcriptText || '').trim();
       if (!clean || clean === _aiLastAnalyzedTranscript) return null;
       if (isAmbiguousShortResponse(normalizeHomeownerText(clean))) return null;
@@ -2988,84 +3052,106 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
       _aiAbortCtrl = new AbortController();
       const timeoutId = setTimeout(() => {
         try { _aiAbortCtrl.abort(); } catch (e) {}
-      }, 3500);
+      }, 3000);
+
+      setAiReasonUI('⚡ Groq analyzing...');
+      const t0 = performance.now();
 
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const resp = await fetch(url, {
+        const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + apiKey
+          },
           signal: _aiAbortCtrl.signal,
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: GEMINI_DISPO_SYSTEM_PROMPT }] },
-            contents: [{ role: 'user', parts: [{ text: 'Homeowner transcript so far:\n' + clean }] }],
-            generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: 90,
-              responseMimeType: 'application/json'
-            }
+            model: 'llama-3.1-8b-instant',
+            temperature: 0.1,
+            max_tokens: 90,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: GROQ_DISPO_SYSTEM_PROMPT },
+              { role: 'user', content: 'Homeowner transcript so far:\n' + clean }
+            ]
           })
         });
         clearTimeout(timeoutId);
-        if (!resp.ok) return null;
+        if (!resp.ok) {
+          setAiReasonUI(`⚠️ Groq HTTP ${resp.status} — using local fallback`, true);
+          return null;
+        }
         const json = await resp.json();
-        if (genId !== _aiCallGen) return null; // stale call
+        if (genId !== _aiCallGen) return null;
 
-        const rawOut = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const rawOut = json?.choices?.[0]?.message?.content || '';
         const parsed = JSON.parse(rawOut);
         const matchKey = mapAiLabelToMatchKey(parsed?.disposition);
         const conf = String(parsed?.confidence || '').toLowerCase();
         const reason = String(parsed?.reason || 'AI').trim();
+        const ms = Math.round(performance.now() - t0);
 
-        // Respect compliance hard-lock on Do Not Call
         if (_dispoState.hardLocked === 'do not call' && matchKey !== 'do not call') {
-          return null;
+          setAiReasonUI(`⚡ Groq (${ms}ms): DNC hard-lock preserved`);
+          return parsed;
         }
 
         if (matchKey && (conf === 'high' || conf === 'medium')) {
           _aiDecidedDispo = matchKey;
           if (matchKey === 'do not call') _dispoState.hardLocked = 'do not call';
-          setDispSuggestion(matchKey, '✨ AI: ' + reason);
+          setDispSuggestion(matchKey, '⚡ Groq: ' + reason);
+          setAiReasonUI(`⚡ Groq (${ms}ms) → ${DISPO_KEY_TO_LABEL[matchKey] || matchKey}: ${reason}`);
         } else {
           _aiDecidedDispo = '';
           if (!_dispoState.hardLocked) {
             clearDispSuggestion(true);
           }
+          setAiReasonUI(`⚡ Groq (${ms}ms) → Abstain (${reason})`);
         }
         return parsed;
       } catch (err) {
         clearTimeout(timeoutId);
-        return null; // Seamless fallback to local engine
+        if (err && err.name !== 'AbortError') {
+          setAiReasonUI('⚠️ Groq unreachable — using local fallback', true);
+          // Fallback to local engine on error
+          const fallbackRes = evaluateTurnForDispo(clean, false);
+          if (fallbackRes && fallbackRes.winner) {
+            setDispSuggestion(fallbackRes.winner, fallbackRes.reason);
+          }
+        }
+        return null;
       }
     }
 
-    function scheduleGeminiDispoCheck(immediate = false) {
-      if (!getGeminiEnabled() || !getGeminiApiKey()) return;
+    function scheduleGroqDispoCheck(immediate = false) {
+      if (!getGroqEnabled() || !getGroqApiKey()) return;
       const fullTranscript = capFinalLines.join('\n').trim();
       if (!fullTranscript) return;
       clearTimeout(_aiDebounceTimer);
       const genId = _aiCallGen;
-      const delay = immediate ? 50 : 450;
+      const delay = immediate ? 40 : 300;
       _aiDebounceTimer = setTimeout(() => {
-        queryGeminiForDispo(fullTranscript, genId);
+        queryGroqForDispo(fullTranscript, genId);
       }, delay);
     }
 
     function analyzeTranscriptForDispo(latestText = '', isFinalTurn = true) {
-      const res = evaluateTurnForDispo(latestText, isFinalTurn);
-      const aiActive = getGeminiEnabled() && !!getGeminiApiKey();
+      const aiActive = getGroqEnabled() && !!getGroqApiKey();
 
-      // If AI is disabled, use local engine directly; if AI is enabled, let local engine provide instant preview until AI responds
-      if (!aiActive || !_aiDecidedDispo) {
-        if (res && res.winner) {
-          setDispSuggestion(res.winner, res.reason);
-        } else if (res && res.abstained && !_dispoState.hardLocked && !_dispoState.softLocked && res.reason !== 'ambiguous-short-response' && !aiActive) {
-          clearDispSuggestion(true);
+      // When Groq AI is active, do NOT let local regex guess prematurely
+      if (aiActive) {
+        if (isFinalTurn) {
+          scheduleGroqDispoCheck(!callActive);
         }
+        return null;
       }
 
-      if (isFinalTurn && aiActive) {
-        scheduleGeminiDispoCheck(!callActive);
+      // Local-only mode when Groq AI is disabled
+      const res = evaluateTurnForDispo(latestText, isFinalTurn);
+      if (res && res.winner) {
+        setDispSuggestion(res.winner, res.reason);
+      } else if (res && res.abstained && !_dispoState.hardLocked && !_dispoState.softLocked && res.reason !== 'ambiguous-short-response') {
+        clearDispSuggestion(true);
       }
       return res;
     }
@@ -3205,6 +3291,7 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
           _aiCallGen++;
           _aiLastAnalyzedTranscript = '';
           _aiDecidedDispo = '';
+          setAiReasonUI('');
           resetDispoState();
           capFinalLines = [];
           capInterimText = '';
