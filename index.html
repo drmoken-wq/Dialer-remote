@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-groq-v4 -->
+<!-- dialer-remote-groq-v5 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -1995,6 +1995,36 @@
       return stored === '1';
     }
 
+    function getGroqModel() {
+      return (localStorage.getItem('rm_groq_model') || '').trim() || 'llama-3.3-70b-versatile';
+    }
+
+    async function resolveBestGroqModel(apiKey) {
+      const resp = await fetch('https://api.groq.com/openai/v1/models', {
+        headers: { 'Authorization': 'Bearer ' + apiKey }
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text().catch(() => '');
+        throw new Error(`HTTP ${resp.status}: ${errTxt.slice(0, 120)}`);
+      }
+      const data = await resp.json();
+      const ids = (data.data || []).map(m => m.id).filter(Boolean);
+      const chatIds = ids.filter(id => !/whisper|tts|guard|safeguard|prompt-guard|orpheus|playai|distil-whisper/i.test(id));
+      const preferred = [
+        'llama-3.1-8b-instant',
+        'llama-3.3-70b-versatile',
+        'meta-llama/llama-4-scout-17b-16e-instruct',
+        'openai/gpt-oss-20b',
+        'qwen/qwen3-32b',
+        'gemma2-9b-it'
+      ];
+      for (const p of preferred) {
+        if (chatIds.includes(p)) return p;
+      }
+      if (chatIds.length) return chatIds[0];
+      throw new Error('No chat models available on this Groq key');
+    }
+
     function setAiReasonUI(text, isError = false) {
       const el = document.getElementById('aiReasonBar');
       if (!el) return;
@@ -2016,14 +2046,16 @@
       if (resEl) {
         resEl.style.display = 'block';
         resEl.style.color = '#93c5fd';
-        resEl.textContent = '⏳ Testing Groq key...';
+        resEl.textContent = '⏳ Detecting available Groq model...';
       }
       if (!key) {
         if (resEl) { resEl.style.color = '#fca5a5'; resEl.textContent = '❌ Paste your Groq API key (gsk_...) first.'; }
         return;
       }
-      const t0 = performance.now();
       try {
+        const modelId = await resolveBestGroqModel(key);
+        localStorage.setItem('rm_groq_model', modelId);
+        const t0 = performance.now();
         const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
           headers: {
@@ -2031,7 +2063,7 @@
             'Authorization': 'Bearer ' + key
           },
           body: JSON.stringify({
-            model: 'llama-3.1-8b-instant',
+            model: modelId,
             temperature: 0,
             max_tokens: 30,
             response_format: { type: 'json_object' },
@@ -2044,12 +2076,12 @@
         const ms = Math.round(performance.now() - t0);
         if (!resp.ok) {
           const errTxt = await resp.text().catch(() => '');
-          if (resEl) { resEl.style.color = '#fca5a5'; resEl.textContent = `❌ Error ${resp.status}: ${errTxt.slice(0, 120)}`; }
+          if (resEl) { resEl.style.color = '#fca5a5'; resEl.textContent = `❌ Error ${resp.status} (${modelId}): ${errTxt.slice(0, 120)}`; }
           return;
         }
-        if (resEl) { resEl.style.color = '#6ee7b7'; resEl.textContent = `✅ Groq Connected! (${ms}ms — llama-3.1-8b-instant)`; }
+        if (resEl) { resEl.style.color = '#6ee7b7'; resEl.textContent = `✅ Groq Connected! (${ms}ms — ${modelId})`; }
       } catch (e) {
-        if (resEl) { resEl.style.color = '#fca5a5'; resEl.textContent = '❌ Network error: ' + String(e.message || e); }
+        if (resEl) { resEl.style.color = '#fca5a5'; resEl.textContent = '❌ ' + String(e.message || e); }
       }
     }
 
@@ -3066,7 +3098,7 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
           },
           signal: _aiAbortCtrl.signal,
           body: JSON.stringify({
-            model: 'llama-3.1-8b-instant',
+            model: getGroqModel(),
             temperature: 0.1,
             max_tokens: 90,
             response_format: { type: 'json_object' },
@@ -3077,6 +3109,14 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
           })
         });
         clearTimeout(timeoutId);
+        if (resp.status === 404) {
+          try {
+            const newModel = await resolveBestGroqModel(apiKey);
+            localStorage.setItem('rm_groq_model', newModel);
+            _aiLastAnalyzedTranscript = '';
+            return queryGroqForDispo(clean, genId);
+          } catch (e) {}
+        }
         if (!resp.ok) {
           setAiReasonUI(`⚠️ Groq HTTP ${resp.status} — using local fallback`, true);
           return null;
