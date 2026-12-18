@@ -2056,10 +2056,13 @@
     function resetSilenceTimer() {
       clearTimeout(_silenceTimer);
       if (!callActive) return;
+      const hasAnySpeech = capFinalLines.length > 0 || (capInterimText && capInterimText.trim().length > 0);
+      if (hasAnySpeech) return; // Never suggest Dead Call once the caller has spoken!
+
       _silenceTimer = setTimeout(() => {
         if (!callActive) return;
-        const idleMs = Date.now() - (_lastCaptionActivityTs || callStartTs || Date.now());
-        if (idleMs >= 9800 && !_suggestedDisp) {
+        const stillSilent = capFinalLines.length === 0 && (!capInterimText || !capInterimText.trim());
+        if (stillSilent && !_suggestedDisp) {
           setDispSuggestion('dead', '10s silence');
         }
       }, 10000);
@@ -2125,10 +2128,13 @@
         setDispSuggestion('not interested', 'Hung up after offer');
         return;
       }
-      // Fallback when only the lead's audio is captured (no mic)
-      if (_lastCallDurationSec >= 18 && wordCount >= 4) {
+      // If caller said affirmative/engaged words (yep, yeah, mhmmm, okay, retired, etc.), don't force "Not interested"
+      const textLow = [...capFinalLines, capInterimText].join(' ').toLowerCase();
+      const engagedSignals = ['yep', 'yeah', 'yes', 'mhmm', 'sure', 'okay', 'ok', 'retired', 'flexible', 'anytime'];
+      const seemsEngaged = engagedSignals.some(w => new RegExp(`\\b${w}\\b`).test(textLow));
+      if (_lastCallDurationSec >= 18 && wordCount >= 4 && !seemsEngaged) {
         setDispSuggestion('not interested', 'Hung up mid-pitch');
-      } else {
+      } else if (!seemsEngaged) {
         setDispSuggestion('not available', 'Hung up before offer');
       }
     }
@@ -2149,10 +2155,10 @@
       updateCaptionStatusUI('live');
       if (data.text) {
         _lastCaptionActivityTs = Date.now();
+        clearTimeout(_silenceTimer); // Permanently cancel Dead Call timer once any speech arrives
         if (_suggestedDisp && _suggestedDisp.toLowerCase().includes('dead')) {
           clearDispSuggestion();
         }
-        resetSilenceTimer();
         if (data.isFinal) {
           const cleanText = String(data.text).trim();
           const lastLine = capFinalLines.length ? capFinalLines[capFinalLines.length - 1] : '';
