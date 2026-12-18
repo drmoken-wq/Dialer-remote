@@ -1900,6 +1900,7 @@
     let _suggestedDisp = '';
     let _suggestedReason = '';
     let _silenceTimer = null;
+    let _postCallFallbackTimer = null;
     let _lastCaptionActivityTs = 0;
     let _heardOffer = false;
     let _lastCallDurationSec = 0;
@@ -1909,99 +1910,121 @@
         match: 'do not call',
         label: 'Do Not Call',
         phrases: [
-          'do not call', 'dont call', "don't call", 'stop calling', 'take me off',
-          'remove my number', 'remove me', 'put me on the list', 'dnc',
-          'never call', 'quit calling', 'harassing', 'harassment', 'sue you',
-          'report you', 'police', 'lawyer', 'attorney', 'fcc', 'ftc',
-          'fuck off', 'go to hell', 'leave me alone', 'lose my number',
-          'stop contacting', 'unsolicited', 'scam', 'fraud', 'blocked', 'blocking'
+          'do not call', 'dont call', "don't call", 'stop calling', 'quit calling',
+          'take me off', 'take us off', 'take my number off', 'take our number off',
+          'off your list', 'off the list', 'off my list', 'off this list',
+          'remove me', 'remove us', 'remove my number', 'remove our number', 'remove this number',
+          'put me on the list', 'put us on the list', 'do not contact', 'dont contact', "don't contact",
+          'stop contacting', 'never call', 'lose my number', 'lose this number',
+          'dnc', 'national registry', 'do not call list', 'dnc list',
+          'harassing', 'harassment', 'sue you', 'report you', 'police', 'cops',
+          'lawyer', 'attorney', 'legal action', 'fcc', 'ftc', 'bbb',
+          'fuck off', 'go to hell', 'leave me alone', 'leave us alone', 'piss off',
+          'hell no', 'unsolicited', 'scam', 'scammer', 'fraud', 'blocked', 'blocking',
+          'spam', 'spammer', 'stop texting', 'unsubscribe', 'opt out'
         ]
       },
       {
         match: 'wrong number',
         label: 'Wrong Number',
         phrases: [
-          'wrong number', 'wrong person', 'no one by that name', 'nobody here',
-          "don't live here", 'dont live here', 'moved out', 'never owned',
-          'dont own', "don't own", 'not my property', 'sold it years ago',
-          'who is that', 'never heard of', 'you got the wrong', 'mistaken',
-          'not him', 'not her', 'no such person', 'no one here', 'nobody by that',
-          "isn't me", 'isnt me', "that's not me", 'thats not me', 'wrong guy',
-          'wrong lady', 'dont know who', "don't know who", 'not my name',
-          'got the wrong', 'not this number', 'bad number'
+          'wrong number', 'wrong person', 'wrong guy', 'wrong lady', 'wrong house',
+          'no one by that name', 'nobody by that', 'no such person', 'nobody here', 'no one here',
+          "don't live here", 'dont live here', 'moved out', 'no longer live', 'used to live',
+          'never owned', 'dont own', "don't own", 'never lived', 'not my property', 'not our property',
+          'sold it years ago', 'who is that', 'never heard of', 'dont know who', "don't know who",
+          'you got the wrong', 'got the wrong', 'mistaken', 'not him', 'not her',
+          "isn't me", 'isnt me', "that's not me", 'thats not me', 'not my name',
+          'not this number', 'bad number', 'changed numbers', 'new number', 'deceased', 'passed away'
         ]
       },
       {
         match: 'foreign language',
         label: 'Foreign Language Speaker',
         phrases: [
-          'no english', "don't speak english", 'dont speak english', 'spanish',
-          'espanol', 'habla espanol', 'no entiendo', 'translator', 'interpreter',
-          'portuguese', 'chinese', 'vietnamese', 'russian', 'arabic', 'french'
+          'no english', "don't speak english", 'dont speak english', 'no speak english',
+          'spanish', 'espanol', 'habla espanol', 'no entiendo', 'translator', 'interpreter',
+          'portuguese', 'chinese', 'mandarin', 'cantonese', 'vietnamese', 'korean',
+          'russian', 'arabic', 'french', 'german', 'italian', 'hindi', 'tagalog', 'polish'
         ]
       },
       {
         match: 'business number',
         label: 'Business Number',
         phrases: [
-          'press 1', 'press 2', 'press 3', 'press 0', 'extension', 'office hours',
-          'hours of operation', 'thank you for calling', 'for sales', 'for billing',
-          'customer service', 'representative', 'main menu', 'department',
-          'automated menu', 'dial by name', 'front desk', 'reception'
+          'press 1', 'press 2', 'press 3', 'press 4', 'press 0', 'press star', 'press pound',
+          'extension', 'office hours', 'hours of operation', 'business hours',
+          'thank you for calling', 'for sales', 'for billing', 'for support', 'for service',
+          'customer service', 'representative', 'operator', 'main menu', 'department',
+          'automated menu', 'automated system', 'dial by name', 'front desk', 'reception',
+          'directory', 'corporate office', 'company', 'llc', 'inc'
         ]
       },
       {
         match: 'voicemail',
         label: 'Voicemail',
         phrases: [
-          'voicemail', 'voice mail', 'leave a message', 'leave your name',
-          'leave your number', 'at the tone', 'after the tone', 'after the beep',
-          'record your message', 'mailbox is full', 'mailbox', 'google voice',
-          'not available right now', 'unavailable', 'cannot come to the phone',
-          'unable to take your call', 'please leave', 'forwarded to', 'subscriber',
+          'voicemail', 'voice mail', 'leave a message', 'leave me a message',
+          'leave your name', 'leave your number', 'leave a brief', 'brief message',
+          'at the tone', 'after the tone', 'at the beep', 'after the beep', 'hear the beep',
+          'record your message', 'finish recording', 'hang up or press',
+          'mailbox is full', 'mailbox', 'google voice', 'has been forwarded', 'forwarded to',
+          'not available right now', 'currently unavailable', 'unavailable',
+          'cannot come to the phone', "can't come to the phone", 'cant come to the phone',
+          'unable to take your call', 'please leave', 'subscriber', 'voice messaging',
           'call cannot be completed', 'number you have reached', 'is not in service',
-          'recording this call', 'say who you are', 'who you are and'
+          'disconnected', 'out of service', 'recording this call', 'say who you are',
+          'who you are and', 'reason for calling', 'call screening'
         ]
       },
       {
         match: 'buyer',
         label: 'Buyer Lead',
         phrases: [
-          'looking to buy', 'want to buy', 'buy more', 'buying property',
-          'i am a buyer', "i'm a buyer", 'investor', 'looking for deals',
-          'send me deals', 'buyers list', 'cash buyer'
+          'looking to buy', 'want to buy', 'buy more', 'buying property', 'buying land',
+          'i am a buyer', "i'm a buyer", 'im a buyer', 'investor', 'looking for deals',
+          'send me deals', 'buyers list', 'cash buyer', 'wholesaler', 'wholesale', 'flip houses'
         ]
       },
       {
         match: 'interested',
         label: 'Interested',
         phrases: [
-          'how much', 'make an offer', "what's your offer", 'whats your offer',
-          'send me an offer', 'give me an offer', 'asking price', 'open to offers',
-          'willing to sell', 'might sell', 'thinking about selling', 'email me',
-          'send me the details', 'cash offer sounds', 'let me hear it',
-          'i would sell', "i'd sell", 'yeah sure', 'how does it work', 'tell me more'
+          'how much', 'make an offer', "what's your offer", 'whats your offer', 'your offer',
+          'send me an offer', 'give me an offer', 'shoot me an offer', 'asking price',
+          'open to offers', 'open to hearing', 'willing to sell', 'might sell', 'could sell',
+          'thinking about selling', 'thought about selling', 'considering selling',
+          'email me', 'text me', 'send me the details', 'send me info', 'send information',
+          'cash offer sounds', 'let me hear it', 'i would sell', "i'd sell", 'id sell',
+          'yeah sure', 'how does it work', 'tell me more', 'what are you offering',
+          'depends on the price', 'for the right price', 'everything is for sale', 'make it worth'
         ]
       },
       {
         match: 'callback',
         label: 'Callback',
         phrases: [
-          'call me back', 'call back', 'call later', 'try me later', 'busy right now',
-          'at work', 'in a meeting', 'driving', 'on the road', 'dinner',
-          'call tomorrow', 'call tonight', 'this evening', 'next week',
-          'after 5', 'after work', 'bad time', 'not a good time', 'give me a call'
+          'call me back', 'call back', 'give me a call', 'call later', 'call me later',
+          'try me later', 'try back', 'busy right now', 'little busy', 'bit busy',
+          'at work', 'working right now', 'in a meeting', 'in class', 'at the doctor',
+          'driving', 'on the road', 'pulling into', 'dinner', 'eating', 'cooking',
+          'call tomorrow', 'call tonight', 'this evening', 'this afternoon', 'next week',
+          'after 5', 'after 6', 'after work', 'bad time', 'not a good time', 'caught me at',
+          'on the other line', 'call me at', 'reach me later', 'another time'
         ]
       },
       {
         match: 'not interested',
         label: 'Not interested',
         phrases: [
-          'not interested', 'no thank you', 'no thanks', 'not selling',
-          'not for sale', 'already sold', 'keeping it', 'pass it down',
-          'family property', 'not looking to sell', 'no plans to sell',
-          'not right now', 'happy with it', "don't want to sell", 'dont want to sell',
-          'we are good', "i'm good", 'no interest', 'definitely not', 'nope'
+          'not interested', 'no thank you', 'no thanks', 'no interest', 'definitely not',
+          'not selling', 'not for sale', 'not on the market', 'not looking to sell',
+          'no plans to sell', 'no desire to sell', 'not right now', 'never selling',
+          'already sold', 'just sold', 'under contract', 'listed with an agent', 'have a realtor',
+          'keeping it', 'keep it', 'keeping this', 'pass it down', 'family property',
+          'family land', 'family house', 'happy with it', "don't want to sell", 'dont want to sell',
+          'we are good', "we're good", "i'm good", 'im good', 'all set', "we're all set",
+          'not today', 'no maam', 'no sir', 'nope', 'nah'
         ]
       }
     ];
@@ -2155,6 +2178,12 @@
         }
         renderCaptionFeed();
         analyzeTranscriptForDispo(data.text);
+        if (!callActive && _postCallFallbackTimer) {
+          clearTimeout(_postCallFallbackTimer);
+          _postCallFallbackTimer = setTimeout(() => {
+            applyCallEndFallbackSuggestion();
+          }, 1200);
+        }
       }
     }
 
@@ -2215,6 +2244,7 @@
 
       if (callActive) {
         if (!callStartTs) {
+          clearTimeout(_postCallFallbackTimer);
           capFinalLines = [];
           capInterimText = '';
           _heardOffer = false;
@@ -2244,9 +2274,13 @@
         const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
         badge.textContent = hasLead ? '📋 Profile Open' : '⏳ Waiting';
         clearTimeout(_silenceTimer);
+        clearTimeout(_postCallFallbackTimer);
         if (callStartTs > 0) {
           _lastCallDurationSec = Math.floor((Date.now() - callStartTs) / 1000);
-          applyCallEndFallbackSuggestion();
+          // Wait 1.5s for any final Deepgram caption chunks before running fallback
+          _postCallFallbackTimer = setTimeout(() => {
+            applyCallEndFallbackSuggestion();
+          }, 1500);
         }
         clearInterval(timerInt);
         callStartTs = 0;
