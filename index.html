@@ -1935,7 +1935,11 @@
           'wrong number', 'wrong person', 'no one by that name', 'nobody here',
           "don't live here", 'dont live here', 'moved out', 'never owned',
           'dont own', "don't own", 'not my property', 'sold it years ago',
-          'who is that', 'never heard of', 'you got the wrong', 'mistaken'
+          'who is that', 'never heard of', 'you got the wrong', 'mistaken',
+          'not him', 'not her', 'no such person', 'no one here', 'nobody by that',
+          "isn't me", 'isnt me', "that's not me", 'thats not me', 'wrong guy',
+          'wrong lady', 'dont know who', "don't know who", 'not my name',
+          'got the wrong', 'not this number', 'bad number'
         ]
       },
       {
@@ -2061,6 +2065,8 @@
       }, 10000);
     }
 
+    const STICKY_HIGH_PRIORITY_DISPOS = new Set(['do not call', 'wrong number', 'foreign language', 'business number']);
+
     function analyzeTranscriptForDispo(latestText = '') {
       const fullText = [...capFinalLines, capInterimText, latestText].join(' ').toLowerCase();
       if (!fullText.trim()) return;
@@ -2069,18 +2075,47 @@
         _heardOffer = true;
       }
 
+      // 1. Check sticky high-priority dispos first (DNC, Wrong Number, Foreign, Business)
       for (const rule of DISPO_RULES) {
+        if (!STICKY_HIGH_PRIORITY_DISPOS.has(rule.match)) continue;
         const hit = rule.phrases.find(p => fullText.includes(p));
         if (hit) {
           setDispSuggestion(rule.match, `"${hit}"`);
           return;
         }
       }
+
+      // If a sticky high-priority dispo is already locked, never overwrite it
+      const curLow = (_suggestedDisp || '').toLowerCase();
+      if ([...STICKY_HIGH_PRIORITY_DISPOS].some(k => curLow.includes(k))) {
+        return;
+      }
+
+      // 2. For non-sticky dispos, pick the MOST RECENT matched phrase in the transcript
+      let bestRule = null;
+      let bestPhrase = '';
+      let bestPos = -1;
+
+      for (const rule of DISPO_RULES) {
+        if (STICKY_HIGH_PRIORITY_DISPOS.has(rule.match)) continue;
+        for (const p of rule.phrases) {
+          const pos = fullText.lastIndexOf(p);
+          if (pos > bestPos) {
+            bestPos = pos;
+            bestRule = rule;
+            bestPhrase = p;
+          }
+        }
+      }
+
+      if (bestRule) {
+        setDispSuggestion(bestRule.match, `"${bestPhrase}"`);
+      }
     }
 
     function applyCallEndFallbackSuggestion() {
-      // If a strong keyword rule already matched, keep it
-      if (_suggestedDisp && !['Dead Call'].includes(_suggestedDisp)) return;
+      // Always keep any matched keyword dispo (except Dead Call) so Wrong Number / DNC / etc. are never overwritten
+      if (_suggestedDisp && !_suggestedDisp.toLowerCase().includes('dead')) return;
       const wordCount = [...capFinalLines, capInterimText].join(' ').trim().split(/\s+/).filter(Boolean).length;
       if (wordCount === 0 && _lastCallDurationSec >= 9) {
         setDispSuggestion('dead', 'Silent call');
