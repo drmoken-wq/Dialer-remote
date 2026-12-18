@@ -2100,6 +2100,12 @@
 
     function handleIncomingCaption(data) {
       if (!data) return;
+      if (data.beep) {
+        _lastCaptionActivityTs = Date.now();
+        clearTimeout(_silenceTimer);
+        setDispSuggestion('voicemail', data.hz ? `VM Beep ${data.hz}Hz` : 'VM Beep detected');
+        return;
+      }
       if (data.state === 'error' || data.state === 'stopped') {
         updateCaptionStatusUI(data.state, data.error || '');
         return;
