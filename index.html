@@ -1899,7 +1899,7 @@
     }
 
 
-    // ===== SMART DISPOSITION SUGGESTION ENGINE (PRECISION SCORING v2) =====
+    // ===== INTELLIGENT HOMEOWNER-ONLY DISPOSITION ENGINE (EVIDENCE v3) =====
     let _suggestedDisp = '';
     let _suggestedReason = '';
     let _silenceTimer = null;
@@ -1910,291 +1910,400 @@
     let _heardOffer = false;
     let _lastCallDurationSec = 0;
 
-    // Conversation-state tracking (homeowner speech only)
-    let _dispoState = {
-      turns: [],
-      scores: {},
-      lastHitTs: {},
-      lastHitTurn: {},
-      evidence: {},
-      lockedSticky: null,
-      hasSpeech: false,
-      lastWinner: '',
-      lastMargin: 0
-    };
+    // Preserved 13 exact dispositions
+    const EXACT_DISPOSITIONS = [
+      'Interested',
+      'Not interested',
+      'Voicemail',
+      'Callback',
+      'Not Available',
+      'Dead Call',
+      'Do Not Call',
+      'Wrong Number',
+      'Duplicate Lead',
+      'Unqualified Lead',
+      'Business Number',
+      'Foreign Language Speaker',
+      'Buyer Lead'
+    ];
 
+    // Heuristic calibration config (NOT empirically validated statistical probability)
     const DISPO_ENGINE_CONFIG = {
-      // Minimum absolute weighted score to show a suggestion (precision over coverage)
       minScore: {
-        'do not call': 8,
-        'wrong number': 8,
-        'foreign language': 8,
-        'business number': 8,
-        'voicemail': 6,
-        'buyer': 7,
-        'interested': 6,
-        'callback': 6,
-        'unqualified': 7,
-        'not interested': 6
+        'do not call': 8.0,
+        'wrong number': 8.0,
+        'foreign language': 8.0,
+        'business number': 8.0,
+        'voicemail': 6.0,
+        'buyer': 7.5,
+        'interested': 6.0,
+        'callback': 6.0,
+        'not available': 6.0,
+        'unqualified': 7.5,
+        'not interested': 6.0
       },
-      // Minimum score lead over the runner-up (prevents ambiguous highlights)
       minMargin: 2.5,
-      // Later explicit statements decay older tentative scores slightly
-      turnDecay: 0.92,
-      // Explicit reversal bonus when homeowner clearly pivots (e.g. "not interested" -> "make me an offer")
-      reversalBoost: 3.0,
-      // Sticky consequential dispos can ONLY be set by explicit strong phrases (never weak signals)
-      stickySet: new Set(['do not call', 'wrong number', 'foreign language', 'business number'])
+      // Hysteresis: slightly higher bar to flip an already-highlighted non-sticky dispo
+      switchHysteresis: 1.5,
+      // Recency decay applied to earlier non-sticky evidence events on each new final turn
+      recencyDecay: 0.90,
+      // Explicit correction / reversal boost
+      correctionBoost: 3.5,
+      // Hard lock: Do Not Call is compliance-locked against ordinary later statements
+      hardLockSet: new Set(['do not call']),
+      // Strong but reversible classifications
+      reversibleStrongSet: new Set(['wrong number', 'business number', 'foreign language'])
     };
 
-    // Weighted rules:
-    //   strong: explicit, high-precision phrases (weight 7-10)
-    //   medium: contextual signals that need reinforcement or clear phrasing (weight 3-5)
-    //   negate: phrases that suppress a rule in the same turn
-    const DISPO_RULES_V2 = [
+    const DISPO_KEY_TO_LABEL = {
+      'interested': 'Interested',
+      'not interested': 'Not interested',
+      'voicemail': 'Voicemail',
+      'callback': 'Callback',
+      'not available': 'Not Available',
+      'dead': 'Dead Call',
+      'do not call': 'Do Not Call',
+      'wrong number': 'Wrong Number',
+      'duplicate': 'Duplicate Lead',
+      'unqualified': 'Unqualified Lead',
+      'business number': 'Business Number',
+      'foreign language': 'Foreign Language Speaker',
+      'buyer': 'Buyer Lead'
+    };
+
+    // Conversation-state tracking with structured evidence events
+    let _dispoState = createEmptyDispoState();
+
+    function createEmptyDispoState() {
+      return {
+        turns: [],               // normalized final homeowner turns
+        events: [],              // structured evidence events
+        seenEventKeys: new Set(),// deduplication for repeated fragments
+        hardLocked: null,        // e.g. 'do not call'
+        softLocked: null,        // reversible strong lock: 'wrong number', 'business number', 'foreign language'
+        hasSpeech: false,
+        lastWinner: '',
+        lastMargin: 0,
+        lastConfidence: 0,
+        lastRunnerUp: '',
+        lastRunnerScore: 0,
+        lastAbstainReason: '',
+        deadTimerCancelled: false
+      };
+    }
+
+    function resetDispoState() {
+      _dispoState = createEmptyDispoState();
+    }
+
+    // Ambiguous short responses that must NEVER independently trigger a disposition
+    const AMBIGUOUS_SHORT_RESPONSES = new Set([
+      'yes', 'yeah', 'yep', 'yup', 'uh huh', 'mhmm', 'mm hmm', 'mhm',
+      'no', 'nope', 'nah', 'uh uh',
+      'okay', 'ok', 'k', 'sure', 'right', 'alright', 'all right',
+      'i see', 'gotcha', 'got it', 'maybe', 'probably', 'possibly',
+      'hello', 'hi', 'hey', 'uh', 'um', 'huh', 'what', 'fine', 'good',
+      'thanks', 'thank you', 'bye', 'goodbye'
+    ]);
+
+    // Correction / pivot markers (multi-turn understanding)
+    const CORRECTION_MARKER_RE = /\b(?:actually|i mean|let me correct that|that'?s not what i meant|i misunderstood|i was confused|wait(?: a second| a minute)?|hold on|never mind|scratch that|my mistake|no,? actually)\b/i;
+
+    // Family / co-owner / decision-maker guard (prevents false Unqualified Lead)
+    const SHARED_OWNERSHIP_GUARD_RE = /\b(?:i own (?:it|the (?:house|property|land))|my (?:wife|husband|spouse|brother|sister|siblings|family|partner|dad|mom)|with my (?:brother|sister|wife|husband|siblings|family|partner)|co-?owner|inherited|probate|executor|power of attorney|authorized)\b/i;
+
+    // Commercial/business phone false-positive guard (owner talking about a rental/investment)
+    const OWNER_RENTAL_GUARD_RE = /\b(?:my (?:rental|tenants?|investment)|i own|i rent it out|i have tenants?)\b/i;
+
+    // Centralized, maintainable, precompiled DISPO_RULES
+    const DISPO_RULES = [
       {
         match: 'do not call',
         label: 'Do Not Call',
-        sticky: true,
+        tier: 'hard-lock',
         requireExplicit: true,
         strong: [
-          { re: /\b(?:do not|don'?t|dont|stop|quit|never)\s+call(?:ing)?(?:\s+(?:me|us|this number|here|again))?\b/i, w: 10 },
-          { re: /\b(?:take|pull|get)\s+(?:me|us|my number|our number|this number)\s+off\s+(?:your|the|my|this)\s+(?:call\s*)?list\b/i, w: 10 },
-          { re: /\bremove\s+(?:me|us|my number|our number|this number)(?:\s+from\s+(?:your|the|this)\s+list)?\b/i, w: 10 },
-          { re: /\bput\s+(?:me|us)\s+on\s+(?:your|the)\s+(?:do not call|dnc)\s*(?:list)?\b/i, w: 10 },
-          { re: /\b(?:do not|don'?t|dont)\s+contact\s+(?:me|us|this number)\b/i, w: 10 },
-          { re: /\bstop\s+contacting\s+(?:me|us)\b/i, w: 10 },
-          { re: /\blose\s+(?:my|our|this)\s+number\b/i, w: 9 },
-          { re: /\bnational\s+(?:do not call|dnc)\s+registry\b/i, w: 10 },
-          { re: /\b(?:dnc\s+list|on\s+the\s+dnc)\b/i, w: 9 },
-          { re: /\bleave\s+(?:me|us)\s+alone\b/i, w: 9 },
-          { re: /\b(?:fuck|piss)\s+off\b/i, w: 10 },
-          { re: /\bgo\s+to\s+hell\b/i, w: 10 },
-          { re: /\b(?:stop\s+texting|unsubscribe|opt\s+out)\b/i, w: 9 },
-          { re: /\b(?:harassing|harassment|sue\s+you|report\s+you|legal\s+action)\b/i, w: 9 },
-          { re: /\b(?:fcc|ftc|attorney\s+general)\b/i, w: 9 },
-          { re: /\bi'?m\s+blocking\s+(?:you|this number)\b/i, w: 9 },
-          { re: /\bhell\s+no\b/i, w: 8 }
+          { re: /\b(?:do not|don'?t|dont|stop|quit|never)\s+(?:ever\s+)?call(?:ing)?(?:\s+(?:me|us|this number|here|again))?\b/i, w: 11, type: 'explicit' },
+          { re: /\b(?:take|pull|get)\s+(?:me|us|my number|our number|this number)\s+off\s+(?:your|the|my|this)\s+(?:call\s*)?list\b/i, w: 11, type: 'explicit' },
+          { re: /\bremove\s+(?:me|us|my number|our number|this number)(?:\s+from\s+(?:your|the|this)\s+list)?\b/i, w: 11, type: 'explicit' },
+          { re: /\bput\s+(?:me|us)\s+on\s+(?:your|the)\s+(?:do not call|dnc)\s*(?:list)?\b/i, w: 11, type: 'explicit' },
+          { re: /\b(?:do not|don'?t|dont)\s+contact\s+(?:me|us|this number)\b/i, w: 11, type: 'explicit' },
+          { re: /\bstop\s+contacting\s+(?:me|us)\b/i, w: 11, type: 'explicit' },
+          { re: /\b(?:don'?t|dont|do not)\s+want\s+any\s+more\s+calls?\b/i, w: 10.5, type: 'explicit' },
+          { re: /\b(?:already|i'?ve already)\s+told\s+(?:you|you people)\s+(?:not\s+to\s+call|to\s+stop\s+calling)\b/i, w: 11, type: 'explicit' },
+          { re: /\blose\s+(?:my|our|this)\s+number\b/i, w: 10, type: 'explicit' },
+          { re: /\bnational\s+(?:do not call|dnc)\s+registry\b/i, w: 11, type: 'explicit' },
+          { re: /\b(?:dnc\s+list|on\s+the\s+dnc)\b/i, w: 10, type: 'explicit' },
+          { re: /\bleave\s+(?:me|us)\s+alone\b/i, w: 9.5, type: 'explicit' },
+          { re: /\b(?:fuck|piss)\s+off\b/i, w: 10, type: 'explicit' },
+          { re: /\bgo\s+to\s+hell\b/i, w: 10, type: 'explicit' },
+          { re: /\b(?:stop\s+texting|unsubscribe|opt\s+out)\b/i, w: 9.5, type: 'explicit' },
+          { re: /\b(?:harassing|harassment|sue\s+you|report\s+you|legal\s+action)\b/i, w: 10, type: 'explicit' },
+          { re: /\b(?:fcc|ftc|attorney\s+general)\b/i, w: 10, type: 'explicit' },
+          { re: /\bi'?m\s+blocking\s+(?:you|this number)\b/i, w: 9.5, type: 'explicit' },
+          { re: /\bhell\s+no\b/i, w: 8.5, type: 'explicit' }
         ],
         medium: [
-          { re: /\b(?:unsolicited|scam|scammer|fraud|spammer|spam)\b/i, w: 4 },
-          { re: /\b(?:police|cops|lawyer|attorney|bbb)\b/i, w: 3.5 }
+          { re: /\b(?:unsolicited|scam|scammer|fraud|spammer|spam)\b/i, w: 3.5, type: 'indirect' },
+          { re: /\b(?:police|cops|lawyer|attorney|bbb)\b/i, w: 3.0, type: 'indirect' }
         ],
         negate: [
-          /\b(?:sorry|didn'?t mean|just kidding|call me back)\b/i
-        ]
+          /\b(?:sorry|didn'?t mean|just kidding)\b/i
+        ],
+        corrects: []
       },
       {
         match: 'wrong number',
         label: 'Wrong Number',
-        sticky: true,
+        tier: 'reversible-strong',
         requireExplicit: true,
         strong: [
-          { re: /\bwrong\s+(?:number|person|guy|lady|house|owner)\b/i, w: 10 },
-          { re: /\b(?:you(?:'ve| have)?\s+)?got\s+the\s+wrong\s+(?:number|person|guy|lady)\b/i, w: 10 },
-          { re: /\bno\s+one\s+(?:here\s+)?by\s+that\s+name\b/i, w: 10 },
-          { re: /\bnobody\s+(?:here\s+)?by\s+that\s+name\b/i, w: 10 },
-          { re: /\bno\s+such\s+person\b/i, w: 10 },
-          { re: /\b(?:don'?t|dont|do\s+not)\s+(?:own|live\s+at|live\s+there|live\s+here)\b/i, w: 9 },
-          { re: /\bnever\s+(?:owned|lived\s+(?:here|there))\b/i, w: 9 },
-          { re: /\bnot\s+(?:my|our)\s+(?:property|house|land|place|name)\b/i, w: 9 },
-          { re: /\bnot\s+this\s+number\b/i, w: 9 },
-          { re: /\b(?:that'?s|thats|this\s+is)\s+not\s+me\b/i, w: 9 },
-          { re: /\bbad\s+number\b/i, w: 8 },
-          { re: /\bchanged\s+(?:my|the)\s+number\b/i, w: 8 },
-          { re: /\bnever\s+heard\s+of\s+(?:him|her|them|that\s+person)\b/i, w: 8 }
+          { re: /\bwrong\s+(?:number|person|guy|lady|house|owner)\b/i, w: 10, type: 'explicit' },
+          { re: /\b(?:you(?:'ve| have)?\s+)?got\s+the\s+wrong\s+(?:number|person|guy|lady)\b/i, w: 10, type: 'explicit' },
+          { re: /\bno\s+one\s+(?:here\s+)?by\s+that\s+name\b/i, w: 10, type: 'explicit' },
+          { re: /\bnobody\s+(?:here\s+)?by\s+that\s+name\b/i, w: 10, type: 'explicit' },
+          { re: /\bno\s+such\s+person\b/i, w: 10, type: 'explicit' },
+          { re: /\b(?:don'?t|dont|do\s+not)\s+(?:own|live\s+at|live\s+there|live\s+here)\b/i, w: 9, type: 'explicit' },
+          { re: /\bnever\s+(?:owned|lived\s+(?:here|there))\b/i, w: 9, type: 'explicit' },
+          { re: /\bnot\s+(?:my|our)\s+(?:property|house|land|place|name)\b/i, w: 9, type: 'explicit' },
+          { re: /\bnot\s+this\s+number\b/i, w: 9, type: 'explicit' },
+          { re: /\b(?:that'?s|thats|this\s+is)\s+not\s+me\b/i, w: 9, type: 'explicit' },
+          { re: /\bbad\s+number\b/i, w: 8.5, type: 'explicit' },
+          { re: /\bchanged\s+(?:my|the)\s+number\b/i, w: 8.5, type: 'explicit' },
+          { re: /\bnever\s+heard\s+of\s+(?:him|her|them|that\s+person)\b/i, w: 8.5, type: 'explicit' }
         ],
         medium: [
-          { re: /\bmoved\s+out\b/i, w: 4 },
-          { re: /\bused\s+to\s+live\b/i, w: 4 },
-          { re: /\bno\s+longer\s+live\b/i, w: 4 },
-          { re: /\b(?:deceased|passed\s+away)\b/i, w: 4.5 },
-          { re: /\bwho\s+is\s+(?:that|this)\b/i, w: 2.5 }
+          { re: /\bmoved\s+out\b/i, w: 3.5, type: 'indirect' },
+          { re: /\bused\s+to\s+live\b/i, w: 3.5, type: 'indirect' },
+          { re: /\bno\s+longer\s+live\b/i, w: 3.5, type: 'indirect' },
+          { re: /\b(?:deceased|passed\s+away)\b/i, w: 4.0, type: 'indirect' }
         ],
         negate: [
-          /\b(?:used\s+to\s+live\s+there\s+but\s+i\s+own|i\s+still\s+own|that'?s\s+my\s+property)\b/i
-        ]
+          /\b(?:this\s+is\s+(?:actually\s+)?my\s+(?:property|house|land)|that'?s\s+(?:actually\s+)?mine|i\s+(?:still\s+)?own\s+(?:it|that)|actually,?\s+i\s+own)\b/i
+        ],
+        corrects: []
       },
       {
         match: 'foreign language',
         label: 'Foreign Language Speaker',
-        sticky: true,
+        tier: 'reversible-strong',
         requireExplicit: true,
         strong: [
-          { re: /\bno\s+(?:speak\s+)?english\b/i, w: 10 },
-          { re: /\b(?:don'?t|dont|do\s+not)\s+speak\s+english\b/i, w: 10 },
-          { re: /\bhabla\s+espa[nñ]ol\b/i, w: 10 },
-          { re: /\bno\s+entiendo\b/i, w: 10 },
-          { re: /\bneed\s+(?:a\s+)?(?:translator|interpreter)\b/i, w: 9 },
-          { re: /\bspeak\s+(?:only\s+)?(?:spanish|portuguese|chinese|mandarin|cantonese|vietnamese|korean|russian|arabic|french|german|italian|hindi|tagalog|polish)\b/i, w: 9 }
+          { re: /\bno\s+(?:speak\s+)?english\b/i, w: 10, type: 'explicit' },
+          { re: /\b(?:don'?t|dont|do\s+not)\s+speak\s+english\b/i, w: 10, type: 'explicit' },
+          { re: /\bhabla\s+espa[nñ]ol\b/i, w: 10, type: 'explicit' },
+          { re: /\bno\s+entiendo\b/i, w: 10, type: 'explicit' },
+          { re: /\bneed\s+(?:a\s+)?(?:translator|interpreter)\b/i, w: 9, type: 'explicit' },
+          { re: /\bspeak\s+(?:only\s+)?(?:spanish|portuguese|chinese|mandarin|cantonese|vietnamese|korean|russian|arabic|french|german|italian|hindi|tagalog|polish)\b/i, w: 9, type: 'explicit' }
         ],
         medium: [
-          { re: /\b(?:espa[nñ]ol|spanish|translator|interpreter)\b/i, w: 3.5 }
+          { re: /\b(?:no\s+ingles|solamente\s+espa[nñ]ol)\b/i, w: 4.5, type: 'indirect' }
         ],
         negate: [
           /\b(?:i\s+speak\s+english|english\s+is\s+fine)\b/i
-        ]
+        ],
+        corrects: []
       },
       {
         match: 'business number',
         label: 'Business Number',
-        sticky: true,
+        tier: 'reversible-strong',
         requireExplicit: true,
         strong: [
-          { re: /\bpress\s+(?:1|2|3|4|5|0|star|pound|\*|#)\b/i, w: 9 },
-          { re: /\bthank\s+you\s+for\s+calling\b/i, w: 9 },
-          { re: /\bfor\s+(?:sales|billing|support|service|accounting|dispatch)\b/i, w: 9 },
-          { re: /\b(?:automated\s+(?:menu|system)|main\s+menu|dial\s+by\s+name|directory)\b/i, w: 9 },
-          { re: /\b(?:office\s+hours|hours\s+of\s+operation|business\s+hours)\b/i, w: 8 },
-          { re: /\b(?:front\s+desk|reception(?:ist)?|corporate\s+office)\b/i, w: 8 }
+          { re: /\bpress\s+(?:1|2|3|4|5|0|star|pound|\*|#)\b/i, w: 9.5, type: 'explicit' },
+          { re: /\bthank\s+you\s+for\s+calling\b/i, w: 9, type: 'explicit' },
+          { re: /\bfor\s+(?:sales|billing|support|service|accounting|dispatch)\b/i, w: 9, type: 'explicit' },
+          { re: /\b(?:automated\s+(?:menu|system)|main\s+menu|dial\s+by\s+name|directory)\b/i, w: 9, type: 'explicit' },
+          { re: /\b(?:office\s+hours|hours\s+of\s+operation|business\s+hours)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:front\s+desk|reception(?:ist)?|corporate\s+office)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\bthis\s+is\s+(?:a\s+)?business\s+(?:line|number|phone)\b/i, w: 10, type: 'explicit' }
         ],
         medium: [
-          { re: /\b(?:extension|customer\s+service|representative|operator|department)\b/i, w: 3.5 }
+          { re: /\b(?:extension|customer\s+service|representative|operator|department)\b/i, w: 3.5, type: 'indirect' }
         ],
-        negate: []
+        negate: [],
+        guardFn: (norm) => OWNER_RENTAL_GUARD_RE.test(norm)
       },
       {
         match: 'voicemail',
         label: 'Voicemail',
-        sticky: false,
+        tier: 'standard',
         requireExplicit: false,
         strong: [
-          { re: /\bleave\s+(?:a|me\s+a|your|a\s+brief)\s+(?:message|name|number|voicemail)\b/i, w: 9 },
-          { re: /\b(?:at|after)\s+the\s+(?:tone|beep)\b/i, w: 10 },
-          { re: /\brecord\s+your\s+message\b/i, w: 10 },
-          { re: /\bfinish(?:ed)?\s+recording\b/i, w: 9 },
-          { re: /\bhang\s+up\s+or\s+press\b/i, w: 10 },
-          { re: /\bmailbox\s+(?:is\s+full|has\s+not\s+been\s+set\s+up)\b/i, w: 10 },
-          { re: /\bhas\s+been\s+forwarded\s+to\b/i, w: 9 },
-          { re: /\b(?:cannot|can'?t|cant)\s+come\s+to\s+the\s+phone\b/i, w: 9 },
-          { re: /\bunable\s+to\s+take\s+your\s+call\b/i, w: 9 },
-          { re: /\b(?:number|person)\s+you\s+have\s+reached\b/i, w: 9 },
-          { re: /\bcall\s+cannot\s+be\s+completed\b/i, w: 10 },
-          { re: /\b(?:not\s+in\s+service|out\s+of\s+service|has\s+been\s+disconnected)\b/i, w: 10 },
-          { re: /\bgoogle\s+voice\b/i, w: 8 },
-          { re: /\b(?:say|state)\s+who\s+you\s+are\b/i, w: 9 },
-          { re: /\bvoice\s*mail\b/i, w: 7 },
-          { re: /\bvoice\s+messaging\b/i, w: 8 }
+          { re: /\bleave\s+(?:a|me\s+a|your|a\s+brief)\s+(?:message|name|number|voicemail)\b/i, w: 9.5, type: 'explicit' },
+          { re: /\b(?:at|after)\s+the\s+(?:tone|beep)\b/i, w: 10, type: 'explicit' },
+          { re: /\brecord\s+your\s+message\b/i, w: 10, type: 'explicit' },
+          { re: /\bfinish(?:ed)?\s+recording\b/i, w: 9, type: 'explicit' },
+          { re: /\bhang\s+up\s+or\s+press\b/i, w: 10, type: 'explicit' },
+          { re: /\bmailbox\s+(?:is\s+full|has\s+not\s+been\s+set\s+up)\b/i, w: 10, type: 'explicit' },
+          { re: /\bhas\s+been\s+forwarded\s+to\b/i, w: 9, type: 'explicit' },
+          { re: /\b(?:cannot|can'?t|cant)\s+come\s+to\s+the\s+phone\b/i, w: 9.5, type: 'explicit' },
+          { re: /\bunable\s+to\s+take\s+your\s+call\b/i, w: 9.5, type: 'explicit' },
+          { re: /\b(?:number|person)\s+you\s+have\s+reached\b/i, w: 9.5, type: 'explicit' },
+          { re: /\bcall\s+cannot\s+be\s+completed\b/i, w: 10, type: 'explicit' },
+          { re: /\b(?:not\s+in\s+service|out\s+of\s+service|has\s+been\s+disconnected)\b/i, w: 10, type: 'explicit' },
+          { re: /\bgoogle\s+voice\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:say|state)\s+who\s+you\s+are\b/i, w: 9, type: 'explicit' },
+          { re: /\bvoice\s*mail\b/i, w: 7.5, type: 'explicit' },
+          { re: /\bvoice\s+messaging\b/i, w: 8.5, type: 'explicit' }
         ],
         medium: [
-          { re: /\b(?:mailbox|subscriber|currently\s+unavailable|not\s+available\s+right\s+now|call\s+screening)\b/i, w: 4 }
+          { re: /\b(?:mailbox|subscriber|call\s+screening)\b/i, w: 4.0, type: 'indirect' }
         ],
         negate: [
-          /\b(?:don'?t|dont)\s+leave\s+a\s+voicemail\b/i
+          /\b(?:don'?t|dont)\s+leave\s+a\s+voicemail\b/i,
+          /\bi\s+(?:can'?t|cant)\s+talk\s+right\s+now\b/i
         ]
       },
       {
         match: 'unqualified',
         label: 'Unqualified Lead',
-        sticky: false,
+        tier: 'standard',
         requireExplicit: true,
         strong: [
-          { re: /\b(?:i'?m|im|i\s+am|we'?re|we\s+are)\s+(?:just\s+)?(?:a\s+)?(?:renter|renting|tenant|leasing|roommate)\b/i, w: 9 },
-          { re: /\bi\s+(?:just|only)\s+rent\s+(?:here|it|this|the\s+(?:house|place))\b/i, w: 9 },
-          { re: /\b(?:landlord|property\s+manager)\s+(?:owns|handles)\s+it\b/i, w: 9 },
-          { re: /\balready\s+(?:under\s+contract|in\s+escrow)\b/i, w: 8 },
-          { re: /\b(?:listed|under\s+contract)\s+with\s+(?:a|an|my)\s+(?:realtor|agent|broker)\b/i, w: 8 }
+          { re: /\b(?:i'?m|im|i\s+am|we'?re|we\s+are)\s+(?:just\s+)?(?:a\s+)?(?:renter|renting|tenant|leasing|roommate)\b/i, w: 9.5, type: 'explicit' },
+          { re: /\bi\s+(?:just|only)\s+rent\s+(?:here|it|this|the\s+(?:house|place))\b/i, w: 9.5, type: 'explicit' },
+          { re: /\b(?:landlord|property\s+manager)\s+(?:owns|handles)\s+it\b/i, w: 9.5, type: 'explicit' },
+          { re: /\b(?:belongs|belong)\s+to\s+my\s+landlord\b/i, w: 9.5, type: 'explicit' },
+          { re: /\byou\s+need\s+to\s+talk\s+to\s+the\s+owner\b/i, w: 9.0, type: 'explicit' },
+          { re: /\bi\s+(?:don'?t|dont|do\s+not)\s+own\s+the\s+(?:house|property|place|land)\b/i, w: 9.0, type: 'explicit' },
+          { re: /\balready\s+(?:under\s+contract|in\s+escrow)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:listed|under\s+contract)\s+with\s+(?:a|an|my)\s+(?:realtor|agent|broker)\b/i, w: 8.5, type: 'explicit' }
         ],
         medium: [
-          { re: /\b(?:probate|inherited|trust\s+attorney|land\s+contract|solar\s+lease)\b/i, w: 3.5 }
+          { re: /\b(?:land\s+contract|solar\s+lease)\b/i, w: 3.0, type: 'indirect' }
         ],
         negate: [
-          /\b(?:i\s+own\s+it|i'?m\s+the\s+owner|make\s+an\s+offer)\b/i
-        ]
+          /\b(?:i\s+own\s+(?:it|the\s+(?:house|property|land))|i'?m\s+the\s+owner|make\s+(?:me|us)\s+an?\s+offer|my\s+tenant\s+lives\s+there)\b/i
+        ],
+        // Do NOT auto-classify shared ownership, spouse, siblings, probate, or inherited property as Unqualified
+        guardFn: (norm) => SHARED_OWNERSHIP_GUARD_RE.test(norm)
       },
       {
         match: 'buyer',
         label: 'Buyer Lead',
-        sticky: false,
+        tier: 'standard',
         requireExplicit: true,
         strong: [
-          { re: /\b(?:i'?m|im|i\s+am)\s+a\s+(?:cash\s+)?buyer\b/i, w: 9 },
-          { re: /\blooking\s+(?:to\s+buy|for\s+deals|for\s+properties)\b/i, w: 8 },
-          { re: /\bsend\s+me\s+(?:your\s+)?deals\b/i, w: 9 },
-          { re: /\bbuyers?\s+list\b/i, w: 9 },
-          { re: /\b(?:i|we)\s+flip\s+(?:houses|homes|properties)\b/i, w: 8 },
-          { re: /\b(?:i'?m|im|i\s+am)\s+(?:a\s+)?wholesaler\b/i, w: 8 }
+          { re: /\b(?:i'?m|im|i\s+am)\s+(?:actually\s+)?(?:a\s+(?:cash\s+)?buyer|looking\s+to\s+buy)\b/i, w: 10, type: 'explicit' },
+          { re: /\binterested\s+in\s+buying\s+(?:investment|rental|other|more)?\s*propert(?:y|ies)\b/i, w: 10, type: 'explicit' },
+          { re: /\blooking\s+to\s+buy,\s*not\s+sell\b/i, w: 10.5, type: 'explicit' },
+          { re: /\bdo\s+you\s+have\s+(?:other|any|more)\s+(?:properties|deals|listings)\b/i, w: 9.0, type: 'explicit' },
+          { re: /\bsend\s+me\s+(?:your\s+)?(?:deals|available\s+listings)\b/i, w: 9.5, type: 'explicit' },
+          { re: /\bbuyers?\s+list\b/i, w: 9.5, type: 'explicit' },
+          { re: /\b(?:i|we)\s+flip\s+(?:houses|homes|properties)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:i'?m|im|i\s+am)\s+(?:a\s+)?wholesaler\b/i, w: 8.5, type: 'explicit' }
         ],
         medium: [
-          { re: /\b(?:investor|buying\s+property|buying\s+land)\b/i, w: 3.5 }
+          { re: /\b(?:investor|buying\s+property|buying\s+land)\b/i, w: 3.5, type: 'indirect' }
         ],
         negate: [
-          /\bnot\s+(?:a\s+)?buyer\b/i
-        ]
+          /\bnot\s+(?:a\s+)?buyer\b/i,
+          /\bhow\s+much\s+would\s+you\s+pay\b/i
+        ],
+        corrects: ['interested']
       },
       {
         match: 'interested',
         label: 'Interested',
-        sticky: false,
+        tier: 'standard',
         requireExplicit: false,
         strong: [
-          { re: /\bmake\s+(?:me|us)\s+an?\s+offer\b/i, w: 9 },
-          { re: /\b(?:what'?s|whats|what\s+is)\s+your\s+(?:cash\s+)?offer\b/i, w: 9 },
-          { re: /\b(?:send|give|shoot)\s+(?:me|us)\s+an?\s+offer\b/i, w: 9 },
-          { re: /\bhow\s+much\s+(?:would|will|are)\s+you\s+(?:pay|offer|give|willing)\b/i, w: 9 },
-          { re: /\bwhat\s+are\s+you\s+offering\b/i, w: 8.5 },
-          { re: /\bopen\s+to\s+(?:an?\s+)?(?:offers?|hearing)\b/i, w: 8 },
-          { re: /\b(?:willing|considering|thinking\s+about|thought\s+about)\s+(?:to\s+)?sell(?:ing)?\b/i, w: 8 },
-          { re: /\b(?:i\s+would|i'?d|id|we\s+would|we'?d)\s+sell\b/i, w: 8 },
-          { re: /\b(?:depends\s+on\s+the\s+price|for\s+the\s+right\s+price|everything\s+is\s+for\s+sale)\b/i, w: 7.5 },
-          { re: /\b(?:asking\s+price|my\s+number\s+is|i\s+want\s+\$?\d+)\b/i, w: 7.5 },
-          { re: /\b(?:email|text)\s+me\s+(?:the\s+)?(?:details|info|information|offer)\b/i, w: 7 }
+          { re: /\bmake\s+(?:me|us)\s+an?\s+offer\b/i, w: 9.5, type: 'explicit' },
+          { re: /\b(?:what'?s|whats|what\s+is)\s+your\s+(?:cash\s+)?offer\b/i, w: 9.5, type: 'explicit' },
+          { re: /\b(?:send|give|shoot)\s+(?:me|us)\s+an?\s+offer\b/i, w: 9.5, type: 'explicit' },
+          { re: /\bhow\s+much\s+(?:would|will|are)\s+you\s+(?:pay|offer|give|willing)\b/i, w: 9.5, type: 'explicit' },
+          { re: /\bwhat\s+(?:kind\s+of\s+offer|are\s+you\s+offering)\b/i, w: 9.0, type: 'explicit' },
+          { re: /\bopen\s+to\s+(?:an?\s+)?(?:offers?|hearing)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:i'?d|id|i\s+would|we'?d|we\s+would)\s+consider\s+selling\b/i, w: 9.0, type: 'explicit' },
+          { re: /\b(?:willing|considering|thinking\s+about|been\s+thinking\s+about|thought\s+about)\s+(?:to\s+)?sell(?:ing)?\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:i\s+would|i'?d|id|we\s+would|we'?d)\s+sell\b/i, w: 8.0, type: 'explicit' },
+          { re: /\b(?:want\s+to\s+get\s+rid\s+of\s+the\s+property|looking\s+to\s+sell)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:depends\s+on\s+(?:the\s+price|how\s+much)|for\s+the\s+right\s+price|everything\s+is\s+for\s+sale)\b/i, w: 8.0, type: 'explicit' },
+          { re: /\b(?:unless\s+you\s+(?:can\s+)?pay|if\s+(?:you\s+can\s+pay|the\s+offer\s+makes\s+sense))\b/i, w: 7.5, type: 'conditional' },
+          { re: /\b(?:interested,\s*but\s+not\s+at\s+that\s+price)\b/i, w: 8.0, type: 'conditional' },
+          { re: /\b(?:don'?t\s+mind\s+hearing\s+an?\s+offer|willing\s+to\s+hear\s+what\s+you\s+have)\b/i, w: 7.5, type: 'explicit' },
+          { re: /\b(?:asking\s+price|my\s+number\s+is|i\s+want\s+\$?\d+)\b/i, w: 7.5, type: 'explicit' },
+          { re: /\b(?:email|text)\s+me\s+(?:the\s+)?(?:details|info|information|offer)\b/i, w: 7.0, type: 'explicit' }
         ],
         medium: [
-          { re: /\bhow\s+much\b/i, w: 4.5 },
-          { re: /\b(?:tell\s+me\s+more|how\s+does\s+it\s+work|let\s+me\s+hear\s+it)\b/i, w: 4 },
-          { re: /\b(?:email\s+me|text\s+me|send\s+me\s+info)\b/i, w: 3.5 }
+          { re: /\bhow\s+much\b/i, w: 4.5, type: 'indirect' },
+          { re: /\b(?:tell\s+me\s+more|how\s+does\s+it\s+work|let\s+me\s+hear\s+it)\b/i, w: 4.0, type: 'indirect' },
+          { re: /\b(?:might\s+sell\s+later|maybe\s+later|just\s+testing\s+the\s+waters)\b/i, w: 3.5, type: 'indirect' }
         ],
         negate: [
-          /\b(?:not\s+interested|don'?t\s+make\s+(?:me|us)\s+an?\s+offer|no\s+offer|not\s+selling|never\s+selling)\b/i
-        ]
+          /\b(?:not\s+interested\s+in\s+selling|don'?t\s+make\s+(?:me|us)\s+an?\s+offer|no\s+offer|not\s+saying\s+i\s+want\s+to\s+sell|wouldn'?t\s+sell\s+(?:it\s+)?for\s+that\s+price|never\s+selling)\b/i,
+          /\blooking\s+to\s+buy\b/i
+        ],
+        corrects: ['not interested']
       },
       {
         match: 'callback',
         label: 'Callback',
-        sticky: false,
+        tier: 'standard',
         requireExplicit: false,
         strong: [
-          { re: /\bcall\s+(?:me|us)\s+back\b/i, w: 8.5 },
-          { re: /\bcall\s+(?:my|the)\s+(?:wife|husband|spouse|partner|brother|sister|son|daughter|mom|dad)\b/i, w: 8.5 },
-          { re: /\b(?:try|call)\s+(?:me\s+)?(?:later|tomorrow|tonight|next\s+week|this\s+(?:evening|afternoon))\b/i, w: 8 },
-          { re: /\b(?:bad|not\s+a\s+good)\s+time\b/i, w: 8 },
-          { re: /\bcaught\s+me\s+at\s+a\s+bad\s+time\b/i, w: 8.5 },
-          { re: /\bcall\s+after\s+(?:5|6|7|work|dinner)\b/i, w: 8 },
-          { re: /\breach\s+me\s+later\b/i, w: 7.5 },
-          { re: /\bon\s+the\s+other\s+line\b/i, w: 7 }
+          { re: /\bcall\s+(?:me|us)\s+back\b/i, w: 9.0, type: 'explicit' },
+          { re: /\bcall\s+(?:me|us)\s+(?:tomorrow|later|tonight|next\s+week|this\s+weekend|after\s+work|after\s+(?:5|6|7|dinner))\b/i, w: 9.0, type: 'explicit' },
+          { re: /\btry\s+(?:me|us)\s+(?:later|tomorrow|next\s+week|again\s+later)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\bgive\s+me\s+a\s+call\s+(?:this\s+weekend|tomorrow|later|next\s+week)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:i'?m|im)\s+(?:busy|driving)(?:\s+right\s+now)?,?\s*(?:can\s+you\s+)?call\s+(?:me\s+)?later\b/i, w: 9.0, type: 'explicit' },
+          { re: /\bcan\s+you\s+call\s+(?:me\s+)?(?:after\s+work|tomorrow|later|tonight)\b/i, w: 9.0, type: 'explicit' },
+          { re: /\bcall\s+(?:my|the)\s+(?:wife|husband|spouse|partner|brother|sister|son|daughter|mom|dad)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\bcaught\s+me\s+at\s+a\s+bad\s+time\b/i, w: 8.5, type: 'explicit' },
+          { re: /\breach\s+me\s+later\b/i, w: 8.0, type: 'explicit' }
         ],
         medium: [
-          { re: /\b(?:busy\s+right\s+now|little\s+busy|bit\s+busy|at\s+work|working\s+right\s+now|in\s+a\s+meeting|in\s+class|driving|on\s+the\s+road|eating|dinner|cooking)\b/i, w: 4 }
+          { re: /\b(?:bad\s+time|not\s+a\s+good\s+time|on\s+the\s+other\s+line)\b/i, w: 4.5, type: 'indirect' }
         ],
         negate: [
           /\b(?:don'?t|dont|never)\s+call\s+(?:me\s+)?back\b/i
-        ]
+        ],
+        corrects: []
+      },
+      {
+        match: 'not available',
+        label: 'Not Available',
+        tier: 'standard',
+        requireExplicit: false,
+        strong: [
+          { re: /\b(?:i'?m|im)\s+(?:busy|tied\s+up|unavailable|in\s+a\s+meeting|at\s+work|driving)\s+(?:right\s+now|at\s+the\s+moment)\b/i, w: 6.5, type: 'contextual' },
+          { re: /\b(?:can'?t|cannot)\s+talk\s+(?:right\s+now|at\s+the\s+moment)\b/i, w: 6.5, type: 'contextual' }
+        ],
+        medium: [
+          { re: /\b(?:little\s+busy|bit\s+busy|working\s+right\s+now|in\s+class|on\s+the\s+road)\b/i, w: 3.5, type: 'indirect' }
+        ],
+        negate: [
+          /\bcall\s+(?:me|us)\s+(?:back|later|tomorrow|next\s+week|after\s+work)\b/i
+        ],
+        corrects: []
       },
       {
         match: 'not interested',
         label: 'Not interested',
-        sticky: false,
+        tier: 'standard',
         requireExplicit: false,
         strong: [
-          { re: /\bnot\s+interested\b/i, w: 8.5 },
-          { re: /\bno\s+interest\b/i, w: 8.5 },
-          { re: /\b(?:not\s+selling|not\s+for\s+sale|not\s+on\s+the\s+market|never\s+selling)\b/i, w: 8.5 },
-          { re: /\b(?:not\s+looking\s+to\s+sell|no\s+plans\s+to\s+sell|no\s+desire\s+to\s+sell)\b/i, w: 8.5 },
-          { re: /\b(?:don'?t|dont|do\s+not)\s+want\s+to\s+sell\b/i, w: 8.5 },
-          { re: /\b(?:already|just)\s+sold\s+(?:it|the\s+(?:house|property|land))\b/i, w: 8 },
-          { re: /\b(?:keeping\s+(?:it|this)|keep\s+it\s+in\s+the\s+family|pass\s+it\s+down)\b/i, w: 7.5 },
-          { re: /\bno\s+thank\s+you\b/i, w: 7 },
-          { re: /\bno\s+thanks\b/i, w: 7 },
-          { re: /\bwe'?re\s+(?:good|all\s+set)\b/i, w: 6.5 },
-          { re: /\b(?:i'?m|im)\s+(?:good|all\s+set|not\s+selling)\b/i, w: 6.5 }
+          { re: /\bnot\s+interested(?:\s+in\s+selling)?\b/i, w: 9.0, type: 'explicit' },
+          { re: /\bno\s+(?:interest|intention\s+of\s+selling)\b/i, w: 9.0, type: 'explicit' },
+          { re: /\b(?:not\s+selling|not\s+for\s+sale|not\s+on\s+the\s+market|never\s+selling)\b/i, w: 9.0, type: 'explicit' },
+          { re: /\b(?:not\s+looking\s+to\s+sell|no\s+plans\s+to\s+sell|no\s+desire\s+to\s+sell)\b/i, w: 9.0, type: 'explicit' },
+          { re: /\b(?:don'?t|dont|do\s+not)\s+(?:really\s+)?want\s+to\s+sell\b/i, w: 8.5, type: 'explicit' },
+          { re: /\bnot\s+considering\s+(?:any\s+)?offers?\b/i, w: 9.0, type: 'explicit' },
+          { re: /\b(?:already|just)\s+sold\s+(?:it|the\s+(?:house|property|land))\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:keeping\s+(?:it|this|the\s+property)|keep\s+it\s+in\s+the\s+family|pass\s+it\s+down)\b/i, w: 8.0, type: 'explicit' },
+          { re: /\bno\s+thank\s+you\b/i, w: 7.0, type: 'explicit' },
+          { re: /\bno\s+thanks\b/i, w: 7.0, type: 'explicit' },
+          { re: /\bwe'?re\s+(?:good|all\s+set)\b/i, w: 6.5, type: 'contextual' },
+          { re: /\b(?:i'?m|im)\s+(?:good|all\s+set)\b/i, w: 6.5, type: 'contextual' }
         ],
         medium: [
-          { re: /\b(?:not\s+right\s+now|not\s+today|definitely\s+not|happy\s+with\s+it|family\s+(?:property|land|house))\b/i, w: 4 }
+          { re: /\b(?:not\s+right\s+now|not\s+today|definitely\s+not|happy\s+with\s+it)\b/i, w: 3.5, type: 'indirect' }
         ],
         negate: [
-          /\b(?:make\s+(?:me|us)\s+an?\s+offer|what'?s\s+your\s+offer|how\s+much\s+(?:would|will)\s+you\s+pay|open\s+to\s+offers?)\b/i
-        ]
+          /\b(?:make\s+(?:me|us)\s+an?\s+offer|what'?s\s+your\s+offer|how\s+much\s+(?:would|will)\s+you\s+pay|open\s+to\s+offers?|unless\s+you\s+(?:can\s+)?pay|might\s+sell\s+later|interested,\s*but\s+not\s+at\s+that\s+price)\b/i
+        ],
+        corrects: []
       }
     ];
 
@@ -2203,40 +2312,21 @@
       'make you an offer', 'fair cash offer', 'interested in selling', 'purchase your'
     ];
 
-    function resetDispoState() {
-      _dispoState = {
-        turns: [],
-        scores: {},
-        lastHitTs: {},
-        lastHitTurn: {},
-        evidence: {},
-        lockedSticky: null,
-        hasSpeech: false,
-        lastWinner: '',
-        lastMargin: 0
-      };
-    }
-
     function normalizeHomeownerText(raw) {
       return String(raw || '')
         .toLowerCase()
         .replace(/[\u2018\u2019]/g, "'")
-        .replace(/[^a-z0-9'$*\s-]/g, ' ')
+        .replace(/[^a-z0-9'$*\s,-]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
     }
 
-    // Reject bare filler / single-word answers ("yeah", "okay", "no", "yep", "sure", etc.)
-    const TRIVIAL_UTTERANCES = new Set([
-      'yes', 'yeah', 'yep', 'yup', 'mhmm', 'uh huh', 'okay', 'ok', 'sure', 'no', 'nope', 'nah',
-      'hello', 'hi', 'hey', 'uh', 'um', 'huh', 'what', 'alright', 'right', 'fine', 'good', 'thanks', 'thank you'
-    ]);
-
-    function isTrivialUtterance(norm) {
-      if (!norm) return true;
-      if (TRIVIAL_UTTERANCES.has(norm)) return true;
-      const words = norm.split(' ').filter(Boolean);
-      return words.length === 1 && norm.length <= 6;
+    function isAmbiguousShortResponse(norm) {
+      const stripped = norm.replace(/[.,!?]/g, '').trim();
+      if (!stripped) return true;
+      if (AMBIGUOUS_SHORT_RESPONSES.has(stripped)) return true;
+      const words = stripped.split(/\s+/).filter(Boolean);
+      return words.length === 1 && stripped.length <= 6;
     }
 
     function findDispButtonByMatch(matchKey) {
@@ -2268,20 +2358,23 @@
       const btn = findDispButtonByMatch(matchKey);
       if (!btn) return;
       const lbl = btn.querySelector('.disp-lbl')?.textContent || matchKey;
+      if (_suggestedDisp === lbl) return; // avoid UI flicker
       _suggestedDisp = lbl;
       _suggestedReason = reason || '';
       document.querySelectorAll('.disp-btn.suggested').forEach(b => b.classList.remove('suggested'));
       btn.classList.add('suggested');
     }
 
+    // Preserved 10-second Dead Call timer: starts at call start, permanently canceled once any homeowner speech arrives
     function resetSilenceTimer() {
       clearTimeout(_silenceTimer);
-      if (!callActive) return;
+      if (!callActive || _dispoState.deadTimerCancelled) return;
       if (_dispoState.hasSpeech || capFinalLines.length > 0 || (capInterimText && capInterimText.trim().length > 0)) {
+        _dispoState.deadTimerCancelled = true;
         return;
       }
       _silenceTimer = setTimeout(() => {
-        if (!callActive) return;
+        if (!callActive || _dispoState.deadTimerCancelled) return;
         const stillSilent = !_dispoState.hasSpeech && capFinalLines.length === 0 && (!capInterimText || !capInterimText.trim());
         if (stillSilent && !_suggestedDisp) {
           setDispSuggestion('dead', '10s silence');
@@ -2289,138 +2382,271 @@
       }, 10000);
     }
 
+    // Compute disposition scores purely from structured evidence events (no cumulative keyword inflation)
+    function computeScoresFromEvents(events, currentTurnIdx) {
+      const totals = {};
+      const evidenceByDisp = {};
+      const lastTurnByDisp = {};
+      const seenPhrasePerDisp = {};
+
+      for (const ev of events) {
+        if (ev.invalidated) continue;
+        const age = Math.max(0, currentTurnIdx - ev.turnIdx);
+        const decay = (ev.tier === 'hard-lock') ? 1.0 : Math.pow(DISPO_ENGINE_CONFIG.recencyDecay, age);
+
+        // Do not let repeated identical phrases artificially inflate confidence
+        const dedupeKey = ev.candidate + '|' + ev.pattern;
+        const repeatFactor = seenPhrasePerDisp[dedupeKey] ? 0.15 : 1.0;
+        seenPhrasePerDisp[dedupeKey] = true;
+
+        const contrib = ev.weight * decay * repeatFactor;
+        totals[ev.candidate] = (totals[ev.candidate] || 0) + contrib;
+        if (!evidenceByDisp[ev.candidate]) evidenceByDisp[ev.candidate] = [];
+        evidenceByDisp[ev.candidate].push({ phrase: ev.pattern, weight: ev.weight, type: ev.type, contrib: Number(contrib.toFixed(2)) });
+        lastTurnByDisp[ev.candidate] = Math.max(lastTurnByDisp[ev.candidate] || 0, ev.turnIdx);
+      }
+
+      return { totals, evidenceByDisp, lastTurnByDisp };
+    }
+
     function evaluateTurnForDispo(rawTurnText, isFinalTurn = true) {
       const norm = normalizeHomeownerText(rawTurnText);
-      if (!norm) return { winner: '', margin: 0, reason: '' };
+      if (!norm) {
+        return { winner: '', confidence: 0, runnerUp: '', margin: 0, evidence: [], abstained: true, reason: 'empty' };
+      }
 
       if (OFFER_KEYWORDS.some(k => norm.includes(k))) {
         _heardOffer = true;
       }
 
-      // Skip bare yes/no/okay fillers so they never trigger false positives
-      if (isTrivialUtterance(norm)) {
-        return { winner: _dispoState.lastWinner, margin: _dispoState.lastMargin, reason: 'trivial-ignored' };
+      // Ambiguous short responses NEVER independently trigger a disposition
+      if (isAmbiguousShortResponse(norm)) {
+        return {
+          winner: _dispoState.lastWinner,
+          confidence: _dispoState.lastConfidence,
+          runnerUp: _dispoState.lastRunnerUp,
+          margin: _dispoState.lastMargin,
+          evidence: [],
+          abstained: !_dispoState.lastWinner,
+          reason: 'ambiguous-short-response'
+        };
       }
 
+      const isCorrection = CORRECTION_MARKER_RE.test(norm);
       const turnIdx = _dispoState.turns.length;
-      if (isFinalTurn) {
-        _dispoState.turns.push(norm);
-        // Apply gentle decay to earlier tentative non-sticky scores
-        for (const k of Object.keys(_dispoState.scores)) {
-          if (k !== _dispoState.lockedSticky) {
-            _dispoState.scores[k] *= DISPO_ENGINE_CONFIG.turnDecay;
-          }
+      const workingEvents = isFinalTurn ? _dispoState.events : _dispoState.events.map(e => ({ ...e }));
+
+      // Handle explicit correction of soft-locked Wrong Number (e.g., "Actually, this is my property")
+      if (_dispoState.softLocked === 'wrong number' &&
+          /\b(?:this\s+is\s+(?:actually\s+)?my\s+(?:property|house|land)|that'?s\s+(?:actually\s+)?mine|i\s+(?:still\s+)?own\s+(?:it|that)|actually,?\s+i\s+own|i\s+was\s+confused)\b/i.test(norm)) {
+        for (const ev of workingEvents) {
+          if (ev.candidate === 'wrong number') ev.invalidated = true;
         }
+        if (isFinalTurn) _dispoState.softLocked = null;
       }
 
-      // Score current turn against all weighted rules
-      let strongHitInTurn = [];
-      for (const rule of DISPO_RULES_V2) {
-        // Check negation in the same turn first
+      // Match rules for this turn
+      for (const rule of DISPO_RULES) {
+        // Check contextual guard (e.g. shared ownership / rental owner)
+        if (typeof rule.guardFn === 'function' && rule.guardFn(norm)) {
+          continue;
+        }
+        // Phrase-level negation check
         if (rule.negate && rule.negate.some(re => re.test(norm))) {
           continue;
         }
-        let turnWeight = 0;
-        let hasStrong = false;
-        let matchedPhrase = '';
 
+        let bestMatch = null;
         for (const s of rule.strong) {
           const m = norm.match(s.re);
-          if (m) {
-            hasStrong = true;
-            if (s.w > turnWeight) {
-              turnWeight = s.w;
-              matchedPhrase = m[0];
-            }
+          if (m && (!bestMatch || s.w > bestMatch.w)) {
+            bestMatch = { phrase: m[0], w: s.w, type: s.type || 'explicit', isStrong: true };
           }
         }
-        if (!hasStrong) {
+        if (!bestMatch) {
           for (const med of rule.medium) {
             const m = norm.match(med.re);
-            if (m && med.w > turnWeight) {
-              turnWeight = med.w;
-              matchedPhrase = m[0];
+            if (m && (!bestMatch || med.w > bestMatch.w)) {
+              bestMatch = { phrase: m[0], w: med.w, type: med.type || 'indirect', isStrong: false };
             }
           }
         }
 
-        if (turnWeight <= 0) continue;
+        if (!bestMatch) continue;
 
-        // Require explicit strong phrase for consequential/sticky dispositions
-        if (rule.requireExplicit && !hasStrong) {
-          // Only accumulate medium signal softly, never lock sticky on medium alone
-          if (isFinalTurn) {
-            _dispoState.scores[rule.match] = (_dispoState.scores[rule.match] || 0) + (turnWeight * 0.5);
-          }
+        // Require explicit strong phrases for consequential dispositions
+        if (rule.requireExplicit && !bestMatch.isStrong) {
           continue;
         }
 
-        if (isFinalTurn) {
-          let prev = _dispoState.scores[rule.match] || 0;
-          // Reversal boost: if homeowner previously leaned another non-sticky way and now makes an explicit statement
-          if (hasStrong && !_dispoState.lockedSticky && _dispoState.lastWinner && _dispoState.lastWinner !== rule.match) {
-            prev = Math.max(prev, (_dispoState.scores[_dispoState.lastWinner] || 0) * 0.65) + DISPO_ENGINE_CONFIG.reversalBoost;
+        // Handle explicit reversals / contradictions against earlier non-locked evidence
+        if (bestMatch.isStrong && rule.tier === 'standard' && !_dispoState.hardLocked) {
+          const targets = Array.isArray(rule.corrects) ? rule.corrects : [];
+          if (targets.length) {
+            for (const ev of workingEvents) {
+              if (targets.includes(ev.candidate) && ev.turnIdx < turnIdx) {
+                ev.invalidated = true;
+              }
+            }
           }
-          _dispoState.scores[rule.match] = prev + turnWeight;
-          _dispoState.lastHitTs[rule.match] = Date.now();
-          _dispoState.lastHitTurn[rule.match] = turnIdx;
-          _dispoState.evidence[rule.match] = matchedPhrase;
+          if (isCorrection) {
+            bestMatch.w += DISPO_ENGINE_CONFIG.correctionBoost;
+            bestMatch.type = 'corrective';
+          }
         }
 
-        if (hasStrong) {
-          strongHitInTurn.push({ match: rule.match, sticky: rule.sticky, w: turnWeight, phrase: matchedPhrase });
+        const eventKey = `${turnIdx}|${rule.match}|${bestMatch.phrase}`;
+        if (isFinalTurn && _dispoState.seenEventKeys.has(eventKey)) {
+          continue;
+        }
+
+        const evObj = {
+          candidate: rule.match,
+          label: rule.label,
+          tier: rule.tier,
+          pattern: bestMatch.phrase,
+          weight: bestMatch.w,
+          type: bestMatch.type,
+          turnIdx,
+          ts: Date.now(),
+          invalidated: false
+        };
+
+        workingEvents.push(evObj);
+        if (isFinalTurn) {
+          _dispoState.seenEventKeys.add(eventKey);
+        }
+
+        if (bestMatch.isStrong && rule.tier === 'hard-lock') {
+          if (isFinalTurn) _dispoState.hardLocked = rule.match;
+        } else if (bestMatch.isStrong && rule.tier === 'reversible-strong' && !_dispoState.hardLocked) {
+          if (isFinalTurn) _dispoState.softLocked = rule.match;
         }
       }
 
-      // Lock sticky high-priority disposition ONLY on explicit strong phrase
-      const stickyHit = strongHitInTurn.filter(h => h.sticky).sort((a, b) => b.w - a.w)[0];
-      if (stickyHit && !_dispoState.lockedSticky) {
-        _dispoState.lockedSticky = stickyHit.match;
+      if (isFinalTurn) {
+        _dispoState.turns.push(norm);
       }
 
-      if (_dispoState.lockedSticky) {
-        const key = _dispoState.lockedSticky;
+      // Hard-lock compliance priority (Do Not Call)
+      if (_dispoState.hardLocked) {
+        const key = _dispoState.hardLocked;
+        const { evidenceByDisp } = computeScoresFromEvents(workingEvents, turnIdx);
+        const evList = evidenceByDisp[key] || [];
         _dispoState.lastWinner = key;
         _dispoState.lastMargin = 99;
-        return { winner: key, margin: 99, reason: _dispoState.evidence[key] || 'explicit' };
+        _dispoState.lastConfidence = 1.0;
+        return {
+          winner: key,
+          label: DISPO_KEY_TO_LABEL[key] || key,
+          confidence: 1.0,
+          runnerUp: '',
+          margin: 99,
+          evidence: evList,
+          abstained: false,
+          reason: 'hard-lock-compliance'
+        };
       }
 
-      // Rank candidates using current state scores (without mutating state for interim results)
-      const ranked = Object.entries(_dispoState.scores)
-        .filter(([k, v]) => v > 0)
+      const { totals, evidenceByDisp, lastTurnByDisp } = computeScoresFromEvents(workingEvents, turnIdx);
+      const ranked = Object.entries(totals)
+        .filter(([, v]) => v > 0)
         .sort((a, b) => {
           if (Math.abs(b[1] - a[1]) > 0.01) return b[1] - a[1];
-          return (_dispoState.lastHitTurn[b[0]] || 0) - (_dispoState.lastHitTurn[a[0]] || 0);
+          return (lastTurnByDisp[b[0]] || 0) - (lastTurnByDisp[a[0]] || 0);
         });
 
       if (!ranked.length) {
-        return { winner: '', margin: 0, reason: '' };
+        return { winner: '', confidence: 0, runnerUp: '', margin: 0, evidence: [], abstained: true, reason: 'no-evidence' };
       }
 
       const [topKey, topScore] = ranked[0];
+      const runnerKey = ranked.length > 1 ? ranked[1][0] : '';
       const runnerScore = ranked.length > 1 ? ranked[1][1] : 0;
       const margin = topScore - runnerScore;
-      const minNeed = DISPO_ENGINE_CONFIG.minScore[topKey] || 6;
+      const minNeed = DISPO_ENGINE_CONFIG.minScore[topKey] || 6.0;
+      const heuristicConf = Math.min(0.99, Number((topScore / (topScore + 4.0)).toFixed(3)));
 
-      // Precision first: if confidence or margin is too low, show NOTHING
+      // Precision over coverage: abstain if confidence or margin is insufficient
       if (topScore < minNeed || margin < DISPO_ENGINE_CONFIG.minMargin) {
-        return { winner: '', margin, reason: 'low-confidence' };
+        if (isFinalTurn) _dispoState.lastAbstainReason = topScore < minNeed ? 'below-min-score' : 'low-margin';
+        return {
+          winner: '',
+          label: '',
+          confidence: heuristicConf,
+          runnerUp: runnerKey,
+          margin: Number(margin.toFixed(2)),
+          evidence: evidenceByDisp[topKey] || [],
+          abstained: true,
+          reason: topScore < minNeed ? 'below-min-score' : 'low-margin'
+        };
       }
 
-      _dispoState.lastWinner = topKey;
-      _dispoState.lastMargin = margin;
-      return { winner: topKey, margin, reason: _dispoState.evidence[topKey] || '' };
+      // Hysteresis stability check to avoid rapid UI flipping between competing dispos
+      if (_dispoState.lastWinner && _dispoState.lastWinner !== topKey) {
+        const prevScore = totals[_dispoState.lastWinner] || 0;
+        if ((topScore - prevScore) < DISPO_ENGINE_CONFIG.switchHysteresis && !_dispoState.softLocked) {
+          return {
+            winner: _dispoState.lastWinner,
+            label: DISPO_KEY_TO_LABEL[_dispoState.lastWinner] || _dispoState.lastWinner,
+            confidence: _dispoState.lastConfidence,
+            runnerUp: topKey,
+            margin: Number((prevScore - topScore).toFixed(2)),
+            evidence: evidenceByDisp[_dispoState.lastWinner] || [],
+            abstained: false,
+            reason: 'hysteresis-hold'
+          };
+        }
+      }
+
+      if (isFinalTurn) {
+        _dispoState.lastWinner = topKey;
+        _dispoState.lastMargin = Number(margin.toFixed(2));
+        _dispoState.lastConfidence = heuristicConf;
+        _dispoState.lastRunnerUp = runnerKey;
+        _dispoState.lastRunnerScore = Number(runnerScore.toFixed(2));
+        _dispoState.lastAbstainReason = '';
+      }
+
+      return {
+        winner: topKey,
+        label: DISPO_KEY_TO_LABEL[topKey] || topKey,
+        confidence: heuristicConf,
+        runnerUp: runnerKey,
+        margin: Number(margin.toFixed(2)),
+        evidence: evidenceByDisp[topKey] || [],
+        abstained: false,
+        reason: (evidenceByDisp[topKey] && evidenceByDisp[topKey][0]) ? evidenceByDisp[topKey][0].phrase : 'matched'
+      };
     }
 
     function analyzeTranscriptForDispo(latestText = '', isFinalTurn = true) {
       const res = evaluateTurnForDispo(latestText, isFinalTurn);
       if (res && res.winner) {
         setDispSuggestion(res.winner, res.reason);
-      } else if (res && res.reason === 'low-confidence' && !_dispoState.lockedSticky) {
-        // Low confidence / low margin -> show nothing
+      } else if (res && res.abstained && !_dispoState.hardLocked && !_dispoState.softLocked && res.reason !== 'ambiguous-short-response') {
         clearDispSuggestion(true);
       }
+      return res;
     }
+
+    // Local evaluation API (for testing & calibration in browser console without external APIs)
+    window.DispositionEngine = {
+      evaluateTranscript(turns) {
+        const saved = _dispoState;
+        _dispoState = createEmptyDispoState();
+        let last = null;
+        for (const t of (Array.isArray(turns) ? turns : [turns])) {
+          last = evaluateTurnForDispo(t, true);
+        }
+        const events = _dispoState.events.slice();
+        _dispoState = saved;
+        return { ...last, events };
+      },
+      getRules() { return DISPO_RULES; },
+      getConfig() { return DISPO_ENGINE_CONFIG; },
+      getDispositions() { return EXACT_DISPOSITIONS; }
+    };
 
     function applyCallEndFallbackSuggestion() {
       if (_suggestedDisp && !_suggestedDisp.toLowerCase().includes('dead')) return;
@@ -2428,13 +2654,13 @@
       if (!_dispoState.hasSpeech && wordCount === 0 && _lastCallDurationSec >= 9) {
         setDispSuggestion('dead', 'Silent call');
       }
-      // Precision-first: do NOT guess Not interested / Not available on ambiguous short hangups
     }
 
     function handleIncomingCaption(data) {
       if (!data) return;
       if (data.beep) {
         _lastCaptionActivityTs = Date.now();
+        _dispoState.deadTimerCancelled = true;
         clearTimeout(_silenceTimer);
         setDispSuggestion('voicemail', data.hz ? `VM Beep ${data.hz}Hz` : 'VM Beep detected');
         return;
@@ -2448,6 +2674,7 @@
       if (data.text) {
         _lastCaptionActivityTs = Date.now();
         _dispoState.hasSpeech = true;
+        _dispoState.deadTimerCancelled = true;
         clearTimeout(_silenceTimer);
         if (_suggestedDisp && _suggestedDisp.toLowerCase().includes('dead')) {
           clearDispSuggestion(true);
