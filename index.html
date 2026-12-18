@@ -2997,8 +2997,7 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
           signal: _aiAbortCtrl.signal,
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: GEMINI_DISPO_SYSTEM_PROMPT }] },
-            contents: [{ role: 'user', parts: [{ text: 'Homeowner transcript so far:
-' + clean }] }],
+            contents: [{ role: 'user', parts: [{ text: 'Homeowner transcript so far:\n' + clean }] }],
             generationConfig: {
               temperature: 0.1,
               maxOutputTokens: 90,
@@ -3041,8 +3040,7 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
 
     function scheduleGeminiDispoCheck(immediate = false) {
       if (!getGeminiEnabled() || !getGeminiApiKey()) return;
-      const fullTranscript = capFinalLines.join('
-').trim();
+      const fullTranscript = capFinalLines.join('\n').trim();
       if (!fullTranscript) return;
       clearTimeout(_aiDebounceTimer);
       const genId = _aiCallGen;
