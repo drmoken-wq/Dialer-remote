@@ -1999,13 +1999,27 @@
       return (localStorage.getItem('rm_groq_model') || '').trim() || 'llama-3.3-70b-versatile';
     }
 
+    // GPT-OSS supports Groq strict Structured Outputs; use it instead of JSON mode.
+    function getGroqJsonResponseFormat(modelId, schemaName, schema) {
+      if (/^openai\/gpt-oss-(20b|120b)$/i.test(String(modelId || ''))) {
+        return { type: 'json_schema', json_schema: { name: schemaName, strict: true, schema } };
+      }
+      return { type: 'json_object' };
+    }
+
+    function getGroqReasoningOptions(modelId) {
+      return /^openai\/gpt-oss-(20b|120b)$/i.test(String(modelId || ''))
+        ? { reasoning_effort: 'low', reasoning_format: 'hidden' }
+        : {};
+    }
+
     async function resolveBestGroqModel(apiKey) {
       const resp = await fetch('https://api.groq.com/openai/v1/models', {
         headers: { 'Authorization': 'Bearer ' + apiKey }
       });
       if (!resp.ok) {
         const errTxt = await resp.text().catch(() => '');
-        throw new Error(`HTTP ${resp.status}: ${errTxt.slice(0, 120)}`);
+        throw new Error(`HTTP ${resp.status}: ${errTxt.slice(0, 260)}`);
       }
       const data = await resp.json();
       const ids = (data.data || []).map(m => m.id).filter(Boolean);
@@ -2065,10 +2079,14 @@
           body: JSON.stringify({
             model: modelId,
             temperature: 0,
-            max_tokens: 30,
-            response_format: { type: 'json_object' },
+            max_completion_tokens: 100,
+            ...getGroqReasoningOptions(modelId),
+            response_format: getGroqJsonResponseFormat(modelId, 'groq_key_test', {
+              type: 'object', properties: { ok: { type: 'boolean' } },
+              required: ['ok'], additionalProperties: false
+            }),
             messages: [
-              { role: 'system', content: 'Return JSON: {"ok": true}' },
+              { role: 'system', content: 'Return only a JSON object with the boolean key ok.' },
               { role: 'user', content: 'ping' }
             ]
           })
@@ -2079,6 +2097,10 @@
           if (resEl) { resEl.style.color = '#fca5a5'; resEl.textContent = `❌ Error ${resp.status} (${modelId}): ${errTxt.slice(0, 120)}`; }
           return;
         }
+        const testJson = await resp.json();
+        const testContent = testJson?.choices?.[0]?.message?.content || '';
+        if (!testContent) throw new Error('Groq connected, but returned an empty response.');
+        JSON.parse(testContent);
         if (resEl) { resEl.style.color = '#6ee7b7'; resEl.textContent = `✅ Groq Connected! (${ms}ms — ${modelId})`; }
       } catch (e) {
         if (resEl) { resEl.style.color = '#fca5a5'; resEl.textContent = '❌ ' + String(e.message || e); }
@@ -3100,8 +3122,23 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
           body: JSON.stringify({
             model: getGroqModel(),
             temperature: 0.1,
-            max_tokens: 90,
-            response_format: { type: 'json_object' },
+            max_completion_tokens: 180,
+            ...getGroqReasoningOptions(getGroqModel()),
+            response_format: getGroqJsonResponseFormat(getGroqModel(), 'homeowner_disposition', {
+              type: 'object',
+              properties: {
+                disposition: {
+                  anyOf: [
+                    { type: 'string', enum: ['Interested', 'Not interested', 'Voicemail', 'Callback', 'Not Available', 'Dead Call', 'Do Not Call', 'Wrong Number', 'Duplicate Lead', 'Unqualified Lead', 'Business Number', 'Foreign Language Speaker', 'Buyer Lead'] },
+                    { type: 'null' }
+                  ]
+                },
+                confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+                reason: { type: 'string' }
+              },
+              required: ['disposition', 'confidence', 'reason'],
+              additionalProperties: false
+            }),
             messages: [
               { role: 'system', content: GROQ_DISPO_SYSTEM_PROMPT },
               { role: 'user', content: 'Homeowner transcript so far:\n' + clean }
@@ -3118,13 +3155,19 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
           } catch (e) {}
         }
         if (!resp.ok) {
-          setAiReasonUI(`⚠️ Groq HTTP ${resp.status} — using local fallback`, true);
+          const errTxt = await resp.text().catch(() => '');
+          setAiReasonUI(`⚠️ Groq HTTP ${resp.status}: ${errTxt.slice(0, 220) || 'Request failed'}`, true);
           return null;
         }
         const json = await resp.json();
         if (genId !== _aiCallGen) return null;
 
-        const rawOut = json?.choices?.[0]?.message?.content || '';
+        const choice = json?.choices?.[0];
+        const rawOut = choice?.message?.content || '';
+        if (!rawOut || choice?.finish_reason === 'length') {
+          setAiReasonUI('⚠️ Groq returned an incomplete response — waiting for more speech', true);
+          return null;
+        }
         const parsed = JSON.parse(rawOut);
         const matchKey = mapAiLabelToMatchKey(parsed?.disposition);
         const conf = String(parsed?.confidence || '').toLowerCase();
