@@ -463,26 +463,19 @@
     .disp-btn.sent {
       box-shadow: 0 0 0 2px #fff;
     }
+    @keyframes dispSuggestPulse {
+      0%, 100% {
+        border-color: rgba(251, 191, 36, 0.65);
+        box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.25), 0 0 10px rgba(245, 158, 11, 0.18);
+      }
+      50% {
+        border-color: rgba(253, 224, 71, 0.95);
+        box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.42), 0 0 20px rgba(245, 158, 11, 0.38);
+      }
+    }
     .disp-btn.suggested {
-      border-color: rgba(251, 191, 36, 0.72) !important;
-      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.3), 0 0 12px rgba(245, 158, 11, 0.2);
-    }
-    .disp-suggest-bar {
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 10px;
-      padding: 7px 11px;
-      border-radius: var(--radius-sm);
-      background: rgba(245, 158, 11, 0.14);
-      border: 1px solid rgba(251, 191, 36, 0.45);
-      color: #fde68a;
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .disp-suggest-bar.show {
-      display: flex;
+      border-color: rgba(251, 191, 36, 0.85) !important;
+      animation: dispSuggestPulse 2.2s ease-in-out infinite;
     }
 
     .disp-top {
@@ -1248,10 +1241,6 @@
         <div class="section-hdr">
           <span class="section-title">Dispositions</span>
           <span class="disp-hint-desktop" style="font-size:11px;color:var(--text-dim);">Click or use Hotkeys</span>
-        </div>
-        <div id="dispSuggestBar" class="disp-suggest-bar">
-          <span id="dispSuggestText">💡 Suggested: —</span>
-          <button class="act-chip" style="padding:2px 7px;font-size:10px;" onclick="clearDispSuggestion()">✕</button>
         </div>
         <div id="dispGrid" class="disp-grid"></div>
       </div>
@@ -2035,8 +2024,6 @@
       _suggestedDisp = '';
       _suggestedReason = '';
       document.querySelectorAll('.disp-btn.suggested').forEach(b => b.classList.remove('suggested'));
-      const bar = document.getElementById('dispSuggestBar');
-      if (bar) bar.classList.remove('show');
     }
 
     function setDispSuggestion(matchKey, reason) {
@@ -2047,10 +2034,6 @@
       _suggestedReason = reason || '';
       document.querySelectorAll('.disp-btn.suggested').forEach(b => b.classList.remove('suggested'));
       btn.classList.add('suggested');
-      const bar = document.getElementById('dispSuggestBar');
-      const txt = document.getElementById('dispSuggestText');
-      if (txt) txt.textContent = `💡 Suggested: ${lbl}` + (reason ? ` (${reason})` : '');
-      if (bar) bar.classList.add('show');
     }
 
     function resetSilenceTimer() {
