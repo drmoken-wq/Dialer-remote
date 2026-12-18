@@ -347,6 +347,61 @@
       outline: none;
     }
     .set-input:focus { border-color: #60a5fa; }
+    .ac-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(9, 13, 22, 0.7);
+      border: 1px solid var(--border);
+    }
+    .ac-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+    .ac-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .ac-sec-input {
+      width: 64px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: rgba(15, 23, 42, 0.95);
+      color: #fde047;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      outline: none;
+    }
+    .ac-sec-input:focus { border-color: #fbbf24; }
+    .ac-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.65);
+      color: #fef08a;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .ac-banner.show { display: flex; }
     body.hide-hotkeys .kbd { display: none; }
 
     .status-strip {
@@ -1295,6 +1350,10 @@
           <span class="section-title">Dispositions</span>
           <span class="disp-hint-desktop" style="font-size:11px;color:var(--text-dim);">Click or use Hotkeys</span>
         </div>
+        <div id="acBanner" class="ac-banner">
+          <span id="acBannerText">⚡ Auto-clicking...</span>
+          <button class="mini-btn danger" onclick="cancelAutoClick(true)">✕ Cancel</button>
+        </div>
         <div id="dispGrid" class="disp-grid"></div>
       </div>
     </section>
@@ -1540,6 +1599,44 @@
             <span>Auto-start Live Captions whenever a call connects</span>
           </label>
           <div class="set-hint">Uses Deepgram <code>nova-2-phonecall</code> streaming on your PC's ReadyMode tab with minimal CPU usage.</div>
+        </div>
+
+        <div class="set-field">
+          <span class="set-label">⚡ Auto-Click Dispositions (Remote Control)</span>
+          <div class="set-hint">Automatically clicks the disposition after the chosen delay (in seconds) once detected. Each one is controlled independently.</div>
+          <div class="ac-row">
+            <label class="ac-left">
+              <input id="acVmEnabled" type="checkbox" style="width:15px;height:15px;accent-color:#f59e0b;" />
+              <span>📩 Voicemail (VM)</span>
+            </label>
+            <div class="ac-right">
+              <span>After</span>
+              <input id="acVmSec" class="ac-sec-input" type="number" min="0" max="60" step="0.5" value="3" />
+              <span>sec</span>
+            </div>
+          </div>
+          <div class="ac-row">
+            <label class="ac-left">
+              <input id="acDeadEnabled" type="checkbox" style="width:15px;height:15px;accent-color:#ef4444;" />
+              <span>💀 Dead Call</span>
+            </label>
+            <div class="ac-right">
+              <span>After</span>
+              <input id="acDeadSec" class="ac-sec-input" type="number" min="0" max="60" step="0.5" value="2" />
+              <span>sec</span>
+            </div>
+          </div>
+          <div class="ac-row">
+            <label class="ac-left">
+              <input id="acNaEnabled" type="checkbox" style="width:15px;height:15px;accent-color:#f59e0b;" />
+              <span>⏳ Not Available (NA)</span>
+            </label>
+            <div class="ac-right">
+              <span>After</span>
+              <input id="acNaSec" class="ac-sec-input" type="number" min="0" max="60" step="0.5" value="3" />
+              <span>sec</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1872,6 +1969,96 @@
       return localStorage.getItem('rm_dg_auto_start') === '1';
     }
 
+    const DEFAULT_AUTO_CLICK = {
+      voicemail: { enabled: false, sec: 3 },
+      dead: { enabled: false, sec: 2 },
+      'not available': { enabled: false, sec: 3 }
+    };
+
+    function getAutoClickConfig() {
+      try {
+        const raw = JSON.parse(localStorage.getItem('rm_auto_click_cfg') || '{}');
+        return {
+          voicemail: {
+            enabled: !!(raw.voicemail && raw.voicemail.enabled),
+            sec: Math.max(0, Math.min(60, Number(raw.voicemail?.sec ?? DEFAULT_AUTO_CLICK.voicemail.sec) || 0))
+          },
+          dead: {
+            enabled: !!(raw.dead && raw.dead.enabled),
+            sec: Math.max(0, Math.min(60, Number(raw.dead?.sec ?? DEFAULT_AUTO_CLICK.dead.sec) || 0))
+          },
+          'not available': {
+            enabled: !!(raw['not available'] && raw['not available'].enabled),
+            sec: Math.max(0, Math.min(60, Number(raw['not available']?.sec ?? DEFAULT_AUTO_CLICK['not available'].sec) || 0))
+          }
+        };
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_AUTO_CLICK));
+      }
+    }
+
+    let _autoClickTimer = null;
+    let _autoClickTick = null;
+    let _autoClickKey = '';
+
+    function cancelAutoClick(showNotice = false) {
+      if (_autoClickTimer) { clearTimeout(_autoClickTimer); _autoClickTimer = null; }
+      if (_autoClickTick) { clearInterval(_autoClickTick); _autoClickTick = null; }
+      const hadActive = !!_autoClickKey;
+      _autoClickKey = '';
+      const banner = document.getElementById('acBanner');
+      if (banner) banner.classList.remove('show');
+      if (showNotice && hadActive) showToast('✕ Auto-click cancelled');
+    }
+
+    function normalizeAutoClickKey(matchKey) {
+      const k = String(matchKey || '').toLowerCase().trim();
+      if (k === 'voicemail' || k.includes('voicemail') || k === 'vm') return 'voicemail';
+      if (k === 'dead' || k.includes('dead')) return 'dead';
+      if (k === 'not available' || k === 'na' || k.includes('not available')) return 'not available';
+      return '';
+    }
+
+    function scheduleAutoClickIfEnabled(matchKey, btnEl, lbl) {
+      cancelAutoClick(false);
+      const acKey = normalizeAutoClickKey(matchKey);
+      if (!acKey || !btnEl) return;
+      const hasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
+      if (!hasLead) return;
+
+      const cfg = getAutoClickConfig()[acKey];
+      if (!cfg || !cfg.enabled) return;
+
+      const delayMs = Math.max(0, Math.round((Number(cfg.sec) || 0) * 1000));
+      _autoClickKey = acKey;
+
+      const executeClick = () => {
+        cancelAutoClick(false);
+        const stillHasLead = currentProfile && (currentProfile.name || currentProfile.phone || currentProfile.address);
+        if (!stillHasLead || !btnEl.classList.contains('suggested')) return;
+        triggerDisposition(lbl, btnEl);
+        showToast('⚡ Auto-clicked: ' + lbl);
+      };
+
+      if (delayMs === 0) {
+        executeClick();
+        return;
+      }
+
+      const endTs = Date.now() + delayMs;
+      const banner = document.getElementById('acBanner');
+      const bannerText = document.getElementById('acBannerText');
+      const updateBanner = () => {
+        const rem = Math.max(0, (endTs - Date.now()) / 1000);
+        if (bannerText) bannerText.textContent = `⚡ Auto-clicking "${lbl}" in ${rem.toFixed(1)}s`;
+      };
+      updateBanner();
+      if (banner) banner.classList.add('show');
+
+      _autoClickTick = setInterval(updateBanner, 100);
+      _autoClickTimer = setTimeout(executeClick, delayMs);
+    }
+
     function populateSettingsModal() {
       const dlEl = document.getElementById('setDownloadFolder');
       const dgEl = document.getElementById('setDgApiKey');
@@ -1879,6 +2066,16 @@
       if (dlEl) dlEl.value = getDownloadFolder();
       if (dgEl) dgEl.value = getDgApiKey();
       if (autoEl) autoEl.checked = getDgAutoStart();
+
+      const ac = getAutoClickConfig();
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+      const setNum = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setChk('acVmEnabled', ac.voicemail.enabled);
+      setNum('acVmSec', ac.voicemail.sec);
+      setChk('acDeadEnabled', ac.dead.enabled);
+      setNum('acDeadSec', ac.dead.sec);
+      setChk('acNaEnabled', ac['not available'].enabled);
+      setNum('acNaSec', ac['not available'].sec);
     }
 
     function saveUserSettings() {
@@ -1890,6 +2087,26 @@
       if (dgVal) localStorage.setItem('rm_dg_api_key', dgVal);
       else localStorage.removeItem('rm_dg_api_key');
       localStorage.setItem('rm_dg_auto_start', autoVal ? '1' : '0');
+
+      const parseSec = (id, fallback) => {
+        const v = parseFloat(document.getElementById(id)?.value);
+        return Number.isFinite(v) ? Math.max(0, Math.min(60, v)) : fallback;
+      };
+      const acCfg = {
+        voicemail: {
+          enabled: !!document.getElementById('acVmEnabled')?.checked,
+          sec: parseSec('acVmSec', 3)
+        },
+        dead: {
+          enabled: !!document.getElementById('acDeadEnabled')?.checked,
+          sec: parseSec('acDeadSec', 2)
+        },
+        'not available': {
+          enabled: !!document.getElementById('acNaEnabled')?.checked,
+          sec: parseSec('acNaSec', 3)
+        }
+      };
+      localStorage.setItem('rm_auto_click_cfg', JSON.stringify(acCfg));
 
       sendCmd('setCaptionConfig', JSON.stringify({ apiKey: dgVal, autoStart: autoVal }));
       closeModals();
@@ -2397,6 +2614,7 @@
     }
 
     function clearDispSuggestion(force = false) {
+      cancelAutoClick(false);
       if (!force && _suggestedDisp && Date.now() < _dispHoldUntilTs) {
         clearTimeout(_delayedClearTimer);
         const waitMs = Math.max(0, _dispHoldUntilTs - Date.now());
@@ -2421,6 +2639,7 @@
       _suggestedReason = reason || '';
       document.querySelectorAll('.disp-btn.suggested').forEach(b => b.classList.remove('suggested'));
       btn.classList.add('suggested');
+      scheduleAutoClickIfEnabled(matchKey, btn, lbl);
     }
 
     // Preserved 10-second Dead Call timer: starts at call start, permanently canceled once any homeowner speech arrives
