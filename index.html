@@ -465,17 +465,67 @@
     }
     @keyframes dispSuggestPulse {
       0%, 100% {
-        border-color: rgba(251, 191, 36, 0.65);
-        box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.25), 0 0 10px rgba(245, 158, 11, 0.18);
+        transform: scale(1);
+        border-color: #fbbf24;
+        box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.65), 0 0 16px rgba(245, 158, 11, 0.45), inset 0 0 14px rgba(251, 191, 36, 0.22);
       }
       50% {
-        border-color: rgba(253, 224, 71, 0.95);
-        box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.42), 0 0 20px rgba(245, 158, 11, 0.38);
+        transform: scale(1.03);
+        border-color: #fef08a;
+        box-shadow: 0 0 0 4px rgba(253, 224, 71, 0.95), 0 0 32px 6px rgba(245, 158, 11, 0.78), inset 0 0 24px rgba(253, 224, 71, 0.4);
       }
     }
+    @keyframes dispSuggestShimmer {
+      0% { transform: translateX(-140%) skewX(-20deg); }
+      65%, 100% { transform: translateX(260%) skewX(-20deg); }
+    }
     .disp-btn.suggested {
-      border-color: rgba(251, 191, 36, 0.85) !important;
-      animation: dispSuggestPulse 2.2s ease-in-out infinite;
+      position: relative;
+      overflow: hidden;
+      z-index: 2;
+      border-width: 2px !important;
+      border-color: #fde047 !important;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.36) 0%, rgba(251, 191, 36, 0.16) 55%, var(--bg-card) 100%) !important;
+      animation: dispSuggestPulse 1.15s ease-in-out infinite;
+    }
+    .disp-btn.suggested::before {
+      content: '✨ SUGGESTED';
+      position: absolute;
+      top: 7px;
+      left: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f59e0b, #fde047);
+      color: #090d16;
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      box-shadow: 0 2px 8px rgba(245, 158, 11, 0.55);
+      pointer-events: none;
+    }
+    .disp-btn.suggested::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 45%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(254, 240, 138, 0.34), transparent);
+      animation: dispSuggestShimmer 1.8s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .disp-btn.suggested .disp-lbl {
+      color: #fef9c3;
+      text-shadow: 0 0 10px rgba(253, 224, 71, 0.45);
+    }
+    @media (max-width: 959px) {
+      .disp-btn.suggested::before {
+        top: 3px;
+        right: 6px;
+        left: auto;
+        font-size: 8px;
+        padding: 1px 5px;
+      }
     }
 
     .disp-top {
