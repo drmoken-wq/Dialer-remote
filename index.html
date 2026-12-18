@@ -2120,7 +2120,9 @@
           { re: /\b(?:that'?s|thats|this\s+is)\s+not\s+me\b/i, w: 9, type: 'explicit' },
           { re: /\bbad\s+number\b/i, w: 8.5, type: 'explicit' },
           { re: /\bchanged\s+(?:my|the)\s+number\b/i, w: 8.5, type: 'explicit' },
-          { re: /\bnever\s+heard\s+of\s+(?:him|her|them|that\s+person)\b/i, w: 8.5, type: 'explicit' }
+          { re: /\bnever\s+heard\s+of\s+(?:him|her|them|that\s+person)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:already|just)\s+sold\s+(?:it|that|the\s+(?:house|property|land|lot|acreage))\b/i, w: 9.0, type: 'explicit' },
+          { re: /\bsold\s+(?:it|that|the\s+(?:house|property|land|lot))\s+(?:a\s+while\s+ago|years?\s+ago|months?\s+ago|last\s+year|already)\b/i, w: 9.0, type: 'explicit' }
         ],
         medium: [
           { re: /\bmoved\s+out\b/i, w: 3.5, type: 'indirect' },
@@ -2166,7 +2168,9 @@
           { re: /\b(?:automated\s+(?:menu|system)|main\s+menu|dial\s+by\s+name|directory)\b/i, w: 9, type: 'explicit' },
           { re: /\b(?:office\s+hours|hours\s+of\s+operation|business\s+hours)\b/i, w: 8.5, type: 'explicit' },
           { re: /\b(?:front\s+desk|reception(?:ist)?|corporate\s+office)\b/i, w: 8.5, type: 'explicit' },
-          { re: /\bthis\s+is\s+(?:a\s+)?business\s+(?:line|number|phone)\b/i, w: 10, type: 'explicit' }
+          { re: /\bthis\s+is\s+(?:a\s+)?business\s+(?:line|number|phone)\b/i, w: 10, type: 'explicit' },
+          { re: /\b[a-z]+(?:\s+[a-z]+){0,2}\s+(?:plumbing|roofing|trucking|electric|electrical|hvac|heating|cooling|construction|contracting|landscaping|auto|motors|clinic|dental|medical|law\s+firm|insurance|logistics|solutions|enterprises|llc|inc|corp|company)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:how\s+(?:can|may)\s+i\s+(?:help|direct)\s+(?:you|your\s+call))\b/i, w: 8.5, type: 'explicit' }
         ],
         medium: [
           { re: /\b(?:extension|customer\s+service|representative|operator|department)\b/i, w: 3.5, type: 'indirect' }
@@ -2218,7 +2222,7 @@
           { re: /\byou\s+need\s+to\s+talk\s+to\s+the\s+owner\b/i, w: 9.0, type: 'explicit' },
           { re: /\bi\s+(?:don'?t|dont|do\s+not)\s+own\s+the\s+(?:house|property|place|land)\b/i, w: 9.0, type: 'explicit' },
           { re: /\balready\s+(?:under\s+contract|in\s+escrow)\b/i, w: 8.5, type: 'explicit' },
-          { re: /\b(?:listed|under\s+contract)\s+with\s+(?:a|an|my)\s+(?:realtor|agent|broker)\b/i, w: 8.5, type: 'explicit' }
+          { re: /\bunder\s+contract\s+with\s+(?:a|an|my)\s+(?:realtor|agent|broker)\b/i, w: 8.5, type: 'explicit' }
         ],
         medium: [
           { re: /\b(?:land\s+contract|solar\s+lease)\b/i, w: 3.0, type: 'indirect' }
@@ -2259,11 +2263,8 @@
         tier: 'standard',
         requireExplicit: false,
         strong: [
-          { re: /\bmake\s+(?:me|us)\s+an?\s+offer\b/i, w: 9.5, type: 'explicit' },
-          { re: /\b(?:what'?s|whats|what\s+is)\s+your\s+(?:cash\s+)?offer\b/i, w: 9.5, type: 'explicit' },
-          { re: /\b(?:send|give|shoot)\s+(?:me|us)\s+an?\s+offer\b/i, w: 9.5, type: 'explicit' },
-          { re: /\bhow\s+much\s+(?:would|will|are)\s+you\s+(?:pay|offer|give|willing)\b/i, w: 9.5, type: 'explicit' },
-          { re: /\bwhat\s+(?:kind\s+of\s+offer|are\s+you\s+offering)\b/i, w: 9.0, type: 'explicit' },
+          { re: /\bmake\s+(?:me|us)\s+an?\s+offer\b/i, w: 7.5, type: 'explicit' },
+          { re: /\b(?:send|give|shoot)\s+(?:me|us)\s+an?\s+offer\b/i, w: 7.5, type: 'explicit' },
           { re: /\bopen\s+to\s+(?:an?\s+)?(?:offers?|hearing)\b/i, w: 8.5, type: 'explicit' },
           { re: /\b(?:i'?d|id|i\s+would|we'?d|we\s+would)\s+consider\s+selling\b/i, w: 9.0, type: 'explicit' },
           { re: /\b(?:willing|considering|thinking\s+about|been\s+thinking\s+about|thought\s+about)\s+(?:to\s+)?sell(?:ing)?\b/i, w: 8.5, type: 'explicit' },
@@ -2277,7 +2278,10 @@
           { re: /\b(?:email|text)\s+me\s+(?:the\s+)?(?:details|info|information|offer)\b/i, w: 7.0, type: 'explicit' }
         ],
         medium: [
-          { re: /\bhow\s+much\b/i, w: 4.5, type: 'indirect' },
+          { re: /\b(?:what'?s|whats|what\s+is)\s+your\s+(?:cash\s+)?offer\b/i, w: 4.5, type: 'indirect' },
+          { re: /\bhow\s+much\s+(?:would|will|are)\s+you\s+(?:pay|offer|give|willing)\b/i, w: 4.5, type: 'indirect' },
+          { re: /\bwhat\s+(?:kind\s+of\s+offer|are\s+you\s+offering)\b/i, w: 4.5, type: 'indirect' },
+          { re: /\bhow\s+much\b/i, w: 3.5, type: 'indirect' },
           { re: /\b(?:tell\s+me\s+more|how\s+does\s+it\s+work|let\s+me\s+hear\s+it)\b/i, w: 4.0, type: 'indirect' },
           { re: /\b(?:might\s+sell\s+later|maybe\s+later|just\s+testing\s+the\s+waters)\b/i, w: 3.5, type: 'indirect' }
         ],
@@ -2299,7 +2303,11 @@
           { re: /\bgive\s+me\s+a\s+call\s+(?:this\s+weekend|tomorrow|later|next\s+week)\b/i, w: 8.5, type: 'explicit' },
           { re: /\b(?:i'?m|im)\s+(?:busy|driving)(?:\s+right\s+now)?,?\s*(?:can\s+you\s+)?call\s+(?:me\s+)?later\b/i, w: 9.0, type: 'explicit' },
           { re: /\bcan\s+you\s+call\s+(?:me\s+)?(?:after\s+work|tomorrow|later|tonight)\b/i, w: 9.0, type: 'explicit' },
-          { re: /\bcall\s+(?:my|the)\s+(?:wife|husband|spouse|partner|brother|sister|son|daughter|mom|dad)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:call|talk\s+to|speak\s+(?:to|with)|check\s+with)\s+(?:my|the)\s+(?:wife|husband|spouse|partner|brother|sister|siblings|son|daughter|mom|dad|family)\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:my|the)\s+(?:wife|husband|spouse|partner|brother|sister|siblings)\s+(?:handles?|takes?\s+care\s+of|deals?\s+with)\s+(?:it|the\s+(?:property|house|land|sale))\b/i, w: 8.5, type: 'explicit' },
+          { re: /\b(?:in\s+probate|probate|inherited\s+(?:it|the\s+(?:house|property|land))?\s+with\s+(?:my\s+)?(?:siblings|brother|sister|family)|haven'?t\s+settled\s+(?:it|the\s+estate)\s+yet)\b/i, w: 8.0, type: 'explicit' },
+          { re: /\b(?:i'?m|im)\s+(?:busy|tied\s+up|unavailable|in\s+a\s+meeting|at\s+work|driving)\s+(?:right\s+now|at\s+the\s+moment)\b/i, w: 7.5, type: 'explicit' },
+          { re: /\b(?:can'?t|cannot)\s+talk\s+(?:right\s+now|at\s+the\s+moment)\b/i, w: 7.5, type: 'explicit' },
           { re: /\bcaught\s+me\s+at\s+a\s+bad\s+time\b/i, w: 8.5, type: 'explicit' },
           { re: /\breach\s+me\s+later\b/i, w: 8.0, type: 'explicit' }
         ],
@@ -2317,8 +2325,7 @@
         tier: 'standard',
         requireExplicit: false,
         strong: [
-          { re: /\b(?:i'?m|im)\s+(?:busy|tied\s+up|unavailable|in\s+a\s+meeting|at\s+work|driving)\s+(?:right\s+now|at\s+the\s+moment)\b/i, w: 6.5, type: 'contextual' },
-          { re: /\b(?:can'?t|cannot)\s+talk\s+(?:right\s+now|at\s+the\s+moment)\b/i, w: 6.5, type: 'contextual' }
+          { re: /\b(?:he'?s|she'?s|they'?re|owner\s+is)\s+(?:not\s+available|not\s+here|out\s+of\s+town|unavailable)\b/i, w: 7.0, type: 'contextual' }
         ],
         medium: [
           { re: /\b(?:little\s+busy|bit\s+busy|working\s+right\s+now|in\s+class|on\s+the\s+road)\b/i, w: 3.5, type: 'indirect' }
@@ -2340,7 +2347,8 @@
           { re: /\b(?:not\s+looking\s+to\s+sell|no\s+plans\s+to\s+sell|no\s+desire\s+to\s+sell)\b/i, w: 9.0, type: 'explicit' },
           { re: /\b(?:don'?t|dont|do\s+not)\s+(?:really\s+)?want\s+to\s+sell\b/i, w: 8.5, type: 'explicit' },
           { re: /\bnot\s+considering\s+(?:any\s+)?offers?\b/i, w: 9.0, type: 'explicit' },
-          { re: /\b(?:already|just)\s+sold\s+(?:it|the\s+(?:house|property|land))\b/i, w: 8.5, type: 'explicit' },
+          { re: /\blisted\s+with\s+(?:a|an|my)\s+(?:realtor|agent|broker)\b/i, w: 9.0, type: 'explicit' },
+          { re: /\b(?:you\s+guys\s+keep\s+calling|keep\s+calling\s+me\s+every\s+day|calling\s+me\s+every\s+day|where\s+did\s+you\s+get\s+my\s+number)\b/i, w: 7.5, type: 'explicit' },
           { re: /\b(?:keeping\s+(?:it|this|the\s+property)|keep\s+it\s+in\s+the\s+family|pass\s+it\s+down)\b/i, w: 8.0, type: 'explicit' },
           { re: /\bno\s+thank\s+you\b/i, w: 7.0, type: 'explicit' },
           { re: /\bno\s+thanks\b/i, w: 7.0, type: 'explicit' },
@@ -2844,9 +2852,9 @@
         clearTimeout(_postCallFallbackTimer);
         if (callStartTs > 0) {
           _lastCallDurationSec = Math.floor((Date.now() - callStartTs) / 1000);
-          // Hold any existing suggestion for at least 2.5s after hangup so it doesn't vanish instantly
+          // Keep suggestion highlighted until the next lead profile loads (SOP 10B)
           if (_suggestedDisp) {
-            _dispHoldUntilTs = Math.max(_dispHoldUntilTs, Date.now() + 2500);
+            _dispHoldUntilTs = Number.MAX_SAFE_INTEGER;
           }
           // Wait 1.5s for any final Deepgram caption chunks before running fallback
           _postCallFallbackTimer = setTimeout(() => {
@@ -3560,7 +3568,7 @@
                 if (notesEl) notesEl.value = '';
                 if (stEl) stEl.textContent = 'Ready';
                 currentMv = null;
-                clearDispSuggestion(false);
+                clearDispSuggestion(true);
                 document.querySelectorAll('.disp-btn.sent').forEach(b => {
                   b.classList.remove('sent');
                 });
