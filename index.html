@@ -1899,7 +1899,7 @@
     }
 
 
-    // ===== SMART DISPOSITION SUGGESTION ENGINE =====
+    // ===== SMART DISPOSITION SUGGESTION ENGINE (PRECISION SCORING v2) =====
     let _suggestedDisp = '';
     let _suggestedReason = '';
     let _silenceTimer = null;
@@ -1910,126 +1910,290 @@
     let _heardOffer = false;
     let _lastCallDurationSec = 0;
 
-    const DISPO_RULES = [
+    // Conversation-state tracking (homeowner speech only)
+    let _dispoState = {
+      turns: [],
+      scores: {},
+      lastHitTs: {},
+      lastHitTurn: {},
+      evidence: {},
+      lockedSticky: null,
+      hasSpeech: false,
+      lastWinner: '',
+      lastMargin: 0
+    };
+
+    const DISPO_ENGINE_CONFIG = {
+      // Minimum absolute weighted score to show a suggestion (precision over coverage)
+      minScore: {
+        'do not call': 8,
+        'wrong number': 8,
+        'foreign language': 8,
+        'business number': 8,
+        'voicemail': 6,
+        'buyer': 7,
+        'interested': 6,
+        'callback': 6,
+        'unqualified': 7,
+        'not interested': 6
+      },
+      // Minimum score lead over the runner-up (prevents ambiguous highlights)
+      minMargin: 2.5,
+      // Later explicit statements decay older tentative scores slightly
+      turnDecay: 0.92,
+      // Explicit reversal bonus when homeowner clearly pivots (e.g. "not interested" -> "make me an offer")
+      reversalBoost: 3.0,
+      // Sticky consequential dispos can ONLY be set by explicit strong phrases (never weak signals)
+      stickySet: new Set(['do not call', 'wrong number', 'foreign language', 'business number'])
+    };
+
+    // Weighted rules:
+    //   strong: explicit, high-precision phrases (weight 7-10)
+    //   medium: contextual signals that need reinforcement or clear phrasing (weight 3-5)
+    //   negate: phrases that suppress a rule in the same turn
+    const DISPO_RULES_V2 = [
       {
         match: 'do not call',
         label: 'Do Not Call',
-        phrases: [
-          'do not call', 'dont call', "don't call", 'stop calling', 'quit calling',
-          'take me off', 'take us off', 'take my number off', 'take our number off',
-          'off your list', 'off the list', 'off my list', 'off this list',
-          'remove me', 'remove us', 'remove my number', 'remove our number', 'remove this number',
-          'put me on the list', 'put us on the list', 'do not contact', 'dont contact', "don't contact",
-          'stop contacting', 'never call', 'lose my number', 'lose this number',
-          'dnc', 'national registry', 'do not call list', 'dnc list',
-          'harassing', 'harassment', 'sue you', 'report you', 'police', 'cops',
-          'lawyer', 'attorney', 'legal action', 'fcc', 'ftc', 'bbb',
-          'fuck off', 'go to hell', 'leave me alone', 'leave us alone', 'piss off',
-          'hell no', 'unsolicited', 'scam', 'scammer', 'fraud', 'blocked', 'blocking',
-          'spam', 'spammer', 'stop texting', 'unsubscribe', 'opt out'
+        sticky: true,
+        requireExplicit: true,
+        strong: [
+          { re: /\b(?:do not|don'?t|dont|stop|quit|never)\s+call(?:ing)?(?:\s+(?:me|us|this number|here|again))?\b/i, w: 10 },
+          { re: /\b(?:take|pull|get)\s+(?:me|us|my number|our number|this number)\s+off\s+(?:your|the|my|this)\s+(?:call\s*)?list\b/i, w: 10 },
+          { re: /\bremove\s+(?:me|us|my number|our number|this number)(?:\s+from\s+(?:your|the|this)\s+list)?\b/i, w: 10 },
+          { re: /\bput\s+(?:me|us)\s+on\s+(?:your|the)\s+(?:do not call|dnc)\s*(?:list)?\b/i, w: 10 },
+          { re: /\b(?:do not|don'?t|dont)\s+contact\s+(?:me|us|this number)\b/i, w: 10 },
+          { re: /\bstop\s+contacting\s+(?:me|us)\b/i, w: 10 },
+          { re: /\blose\s+(?:my|our|this)\s+number\b/i, w: 9 },
+          { re: /\bnational\s+(?:do not call|dnc)\s+registry\b/i, w: 10 },
+          { re: /\b(?:dnc\s+list|on\s+the\s+dnc)\b/i, w: 9 },
+          { re: /\bleave\s+(?:me|us)\s+alone\b/i, w: 9 },
+          { re: /\b(?:fuck|piss)\s+off\b/i, w: 10 },
+          { re: /\bgo\s+to\s+hell\b/i, w: 10 },
+          { re: /\b(?:stop\s+texting|unsubscribe|opt\s+out)\b/i, w: 9 },
+          { re: /\b(?:harassing|harassment|sue\s+you|report\s+you|legal\s+action)\b/i, w: 9 },
+          { re: /\b(?:fcc|ftc|attorney\s+general)\b/i, w: 9 },
+          { re: /\bi'?m\s+blocking\s+(?:you|this number)\b/i, w: 9 },
+          { re: /\bhell\s+no\b/i, w: 8 }
+        ],
+        medium: [
+          { re: /\b(?:unsolicited|scam|scammer|fraud|spammer|spam)\b/i, w: 4 },
+          { re: /\b(?:police|cops|lawyer|attorney|bbb)\b/i, w: 3.5 }
+        ],
+        negate: [
+          /\b(?:sorry|didn'?t mean|just kidding|call me back)\b/i
         ]
       },
       {
         match: 'wrong number',
         label: 'Wrong Number',
-        phrases: [
-          'wrong number', 'wrong person', 'wrong guy', 'wrong lady', 'wrong house',
-          'no one by that name', 'nobody by that', 'no such person', 'nobody here', 'no one here',
-          "don't live here", 'dont live here', 'moved out', 'no longer live', 'used to live',
-          'never owned', 'dont own', "don't own", 'never lived', 'not my property', 'not our property',
-          'sold it years ago', 'who is that', 'never heard of', 'dont know who', "don't know who",
-          'you got the wrong', 'got the wrong', 'mistaken', 'not him', 'not her',
-          "isn't me", 'isnt me', "that's not me", 'thats not me', 'not my name',
-          'not this number', 'bad number', 'changed numbers', 'new number', 'deceased', 'passed away'
+        sticky: true,
+        requireExplicit: true,
+        strong: [
+          { re: /\bwrong\s+(?:number|person|guy|lady|house|owner)\b/i, w: 10 },
+          { re: /\b(?:you(?:'ve| have)?\s+)?got\s+the\s+wrong\s+(?:number|person|guy|lady)\b/i, w: 10 },
+          { re: /\bno\s+one\s+(?:here\s+)?by\s+that\s+name\b/i, w: 10 },
+          { re: /\bnobody\s+(?:here\s+)?by\s+that\s+name\b/i, w: 10 },
+          { re: /\bno\s+such\s+person\b/i, w: 10 },
+          { re: /\b(?:don'?t|dont|do\s+not)\s+(?:own|live\s+at|live\s+there|live\s+here)\b/i, w: 9 },
+          { re: /\bnever\s+(?:owned|lived\s+(?:here|there))\b/i, w: 9 },
+          { re: /\bnot\s+(?:my|our)\s+(?:property|house|land|place|name)\b/i, w: 9 },
+          { re: /\bnot\s+this\s+number\b/i, w: 9 },
+          { re: /\b(?:that'?s|thats|this\s+is)\s+not\s+me\b/i, w: 9 },
+          { re: /\bbad\s+number\b/i, w: 8 },
+          { re: /\bchanged\s+(?:my|the)\s+number\b/i, w: 8 },
+          { re: /\bnever\s+heard\s+of\s+(?:him|her|them|that\s+person)\b/i, w: 8 }
+        ],
+        medium: [
+          { re: /\bmoved\s+out\b/i, w: 4 },
+          { re: /\bused\s+to\s+live\b/i, w: 4 },
+          { re: /\bno\s+longer\s+live\b/i, w: 4 },
+          { re: /\b(?:deceased|passed\s+away)\b/i, w: 4.5 },
+          { re: /\bwho\s+is\s+(?:that|this)\b/i, w: 2.5 }
+        ],
+        negate: [
+          /\b(?:used\s+to\s+live\s+there\s+but\s+i\s+own|i\s+still\s+own|that'?s\s+my\s+property)\b/i
         ]
       },
       {
         match: 'foreign language',
         label: 'Foreign Language Speaker',
-        phrases: [
-          'no english', "don't speak english", 'dont speak english', 'no speak english',
-          'spanish', 'espanol', 'habla espanol', 'no entiendo', 'translator', 'interpreter',
-          'portuguese', 'chinese', 'mandarin', 'cantonese', 'vietnamese', 'korean',
-          'russian', 'arabic', 'french', 'german', 'italian', 'hindi', 'tagalog', 'polish'
+        sticky: true,
+        requireExplicit: true,
+        strong: [
+          { re: /\bno\s+(?:speak\s+)?english\b/i, w: 10 },
+          { re: /\b(?:don'?t|dont|do\s+not)\s+speak\s+english\b/i, w: 10 },
+          { re: /\bhabla\s+espa[nñ]ol\b/i, w: 10 },
+          { re: /\bno\s+entiendo\b/i, w: 10 },
+          { re: /\bneed\s+(?:a\s+)?(?:translator|interpreter)\b/i, w: 9 },
+          { re: /\bspeak\s+(?:only\s+)?(?:spanish|portuguese|chinese|mandarin|cantonese|vietnamese|korean|russian|arabic|french|german|italian|hindi|tagalog|polish)\b/i, w: 9 }
+        ],
+        medium: [
+          { re: /\b(?:espa[nñ]ol|spanish|translator|interpreter)\b/i, w: 3.5 }
+        ],
+        negate: [
+          /\b(?:i\s+speak\s+english|english\s+is\s+fine)\b/i
         ]
       },
       {
         match: 'business number',
         label: 'Business Number',
-        phrases: [
-          'press 1', 'press 2', 'press 3', 'press 4', 'press 0', 'press star', 'press pound',
-          'extension', 'office hours', 'hours of operation', 'business hours',
-          'thank you for calling', 'for sales', 'for billing', 'for support', 'for service',
-          'customer service', 'representative', 'operator', 'main menu', 'department',
-          'automated menu', 'automated system', 'dial by name', 'front desk', 'reception',
-          'directory', 'corporate office', 'company', 'llc', 'inc'
-        ]
+        sticky: true,
+        requireExplicit: true,
+        strong: [
+          { re: /\bpress\s+(?:1|2|3|4|5|0|star|pound|\*|#)\b/i, w: 9 },
+          { re: /\bthank\s+you\s+for\s+calling\b/i, w: 9 },
+          { re: /\bfor\s+(?:sales|billing|support|service|accounting|dispatch)\b/i, w: 9 },
+          { re: /\b(?:automated\s+(?:menu|system)|main\s+menu|dial\s+by\s+name|directory)\b/i, w: 9 },
+          { re: /\b(?:office\s+hours|hours\s+of\s+operation|business\s+hours)\b/i, w: 8 },
+          { re: /\b(?:front\s+desk|reception(?:ist)?|corporate\s+office)\b/i, w: 8 }
+        ],
+        medium: [
+          { re: /\b(?:extension|customer\s+service|representative|operator|department)\b/i, w: 3.5 }
+        ],
+        negate: []
       },
       {
         match: 'voicemail',
         label: 'Voicemail',
-        phrases: [
-          'voicemail', 'voice mail', 'leave a message', 'leave me a message',
-          'leave your name', 'leave your number', 'leave a brief', 'brief message',
-          'at the tone', 'after the tone', 'at the beep', 'after the beep', 'hear the beep',
-          'record your message', 'finish recording', 'hang up or press',
-          'mailbox is full', 'mailbox', 'google voice', 'has been forwarded', 'forwarded to',
-          'not available right now', 'currently unavailable', 'unavailable',
-          'cannot come to the phone', "can't come to the phone", 'cant come to the phone',
-          'unable to take your call', 'please leave', 'subscriber', 'voice messaging',
-          'call cannot be completed', 'number you have reached', 'is not in service',
-          'disconnected', 'out of service', 'recording this call', 'say who you are',
-          'who you are and', 'reason for calling', 'call screening'
+        sticky: false,
+        requireExplicit: false,
+        strong: [
+          { re: /\bleave\s+(?:a|me\s+a|your|a\s+brief)\s+(?:message|name|number|voicemail)\b/i, w: 9 },
+          { re: /\b(?:at|after)\s+the\s+(?:tone|beep)\b/i, w: 10 },
+          { re: /\brecord\s+your\s+message\b/i, w: 10 },
+          { re: /\bfinish(?:ed)?\s+recording\b/i, w: 9 },
+          { re: /\bhang\s+up\s+or\s+press\b/i, w: 10 },
+          { re: /\bmailbox\s+(?:is\s+full|has\s+not\s+been\s+set\s+up)\b/i, w: 10 },
+          { re: /\bhas\s+been\s+forwarded\s+to\b/i, w: 9 },
+          { re: /\b(?:cannot|can'?t|cant)\s+come\s+to\s+the\s+phone\b/i, w: 9 },
+          { re: /\bunable\s+to\s+take\s+your\s+call\b/i, w: 9 },
+          { re: /\b(?:number|person)\s+you\s+have\s+reached\b/i, w: 9 },
+          { re: /\bcall\s+cannot\s+be\s+completed\b/i, w: 10 },
+          { re: /\b(?:not\s+in\s+service|out\s+of\s+service|has\s+been\s+disconnected)\b/i, w: 10 },
+          { re: /\bgoogle\s+voice\b/i, w: 8 },
+          { re: /\b(?:say|state)\s+who\s+you\s+are\b/i, w: 9 },
+          { re: /\bvoice\s*mail\b/i, w: 7 },
+          { re: /\bvoice\s+messaging\b/i, w: 8 }
+        ],
+        medium: [
+          { re: /\b(?:mailbox|subscriber|currently\s+unavailable|not\s+available\s+right\s+now|call\s+screening)\b/i, w: 4 }
+        ],
+        negate: [
+          /\b(?:don'?t|dont)\s+leave\s+a\s+voicemail\b/i
+        ]
+      },
+      {
+        match: 'unqualified',
+        label: 'Unqualified Lead',
+        sticky: false,
+        requireExplicit: true,
+        strong: [
+          { re: /\b(?:i'?m|im|i\s+am|we'?re|we\s+are)\s+(?:just\s+)?(?:a\s+)?(?:renter|renting|tenant|leasing|roommate)\b/i, w: 9 },
+          { re: /\bi\s+(?:just|only)\s+rent\s+(?:here|it|this|the\s+(?:house|place))\b/i, w: 9 },
+          { re: /\b(?:landlord|property\s+manager)\s+(?:owns|handles)\s+it\b/i, w: 9 },
+          { re: /\balready\s+(?:under\s+contract|in\s+escrow)\b/i, w: 8 },
+          { re: /\b(?:listed|under\s+contract)\s+with\s+(?:a|an|my)\s+(?:realtor|agent|broker)\b/i, w: 8 }
+        ],
+        medium: [
+          { re: /\b(?:probate|inherited|trust\s+attorney|land\s+contract|solar\s+lease)\b/i, w: 3.5 }
+        ],
+        negate: [
+          /\b(?:i\s+own\s+it|i'?m\s+the\s+owner|make\s+an\s+offer)\b/i
         ]
       },
       {
         match: 'buyer',
         label: 'Buyer Lead',
-        phrases: [
-          'looking to buy', 'want to buy', 'buy more', 'buying property', 'buying land',
-          'i am a buyer', "i'm a buyer", 'im a buyer', 'investor', 'looking for deals',
-          'send me deals', 'buyers list', 'cash buyer', 'wholesaler', 'wholesale', 'flip houses'
+        sticky: false,
+        requireExplicit: true,
+        strong: [
+          { re: /\b(?:i'?m|im|i\s+am)\s+a\s+(?:cash\s+)?buyer\b/i, w: 9 },
+          { re: /\blooking\s+(?:to\s+buy|for\s+deals|for\s+properties)\b/i, w: 8 },
+          { re: /\bsend\s+me\s+(?:your\s+)?deals\b/i, w: 9 },
+          { re: /\bbuyers?\s+list\b/i, w: 9 },
+          { re: /\b(?:i|we)\s+flip\s+(?:houses|homes|properties)\b/i, w: 8 },
+          { re: /\b(?:i'?m|im|i\s+am)\s+(?:a\s+)?wholesaler\b/i, w: 8 }
+        ],
+        medium: [
+          { re: /\b(?:investor|buying\s+property|buying\s+land)\b/i, w: 3.5 }
+        ],
+        negate: [
+          /\bnot\s+(?:a\s+)?buyer\b/i
         ]
       },
       {
         match: 'interested',
         label: 'Interested',
-        phrases: [
-          'how much', 'make an offer', "what's your offer", 'whats your offer', 'your offer',
-          'send me an offer', 'give me an offer', 'shoot me an offer', 'asking price',
-          'open to offers', 'open to hearing', 'willing to sell', 'might sell', 'could sell',
-          'thinking about selling', 'thought about selling', 'considering selling',
-          'email me', 'text me', 'send me the details', 'send me info', 'send information',
-          'cash offer sounds', 'let me hear it', 'i would sell', "i'd sell", 'id sell',
-          'yeah sure', 'how does it work', 'tell me more', 'what are you offering',
-          'depends on the price', 'for the right price', 'everything is for sale', 'make it worth'
+        sticky: false,
+        requireExplicit: false,
+        strong: [
+          { re: /\bmake\s+(?:me|us)\s+an?\s+offer\b/i, w: 9 },
+          { re: /\b(?:what'?s|whats|what\s+is)\s+your\s+(?:cash\s+)?offer\b/i, w: 9 },
+          { re: /\b(?:send|give|shoot)\s+(?:me|us)\s+an?\s+offer\b/i, w: 9 },
+          { re: /\bhow\s+much\s+(?:would|will|are)\s+you\s+(?:pay|offer|give|willing)\b/i, w: 9 },
+          { re: /\bwhat\s+are\s+you\s+offering\b/i, w: 8.5 },
+          { re: /\bopen\s+to\s+(?:an?\s+)?(?:offers?|hearing)\b/i, w: 8 },
+          { re: /\b(?:willing|considering|thinking\s+about|thought\s+about)\s+(?:to\s+)?sell(?:ing)?\b/i, w: 8 },
+          { re: /\b(?:i\s+would|i'?d|id|we\s+would|we'?d)\s+sell\b/i, w: 8 },
+          { re: /\b(?:depends\s+on\s+the\s+price|for\s+the\s+right\s+price|everything\s+is\s+for\s+sale)\b/i, w: 7.5 },
+          { re: /\b(?:asking\s+price|my\s+number\s+is|i\s+want\s+\$?\d+)\b/i, w: 7.5 },
+          { re: /\b(?:email|text)\s+me\s+(?:the\s+)?(?:details|info|information|offer)\b/i, w: 7 }
+        ],
+        medium: [
+          { re: /\bhow\s+much\b/i, w: 4.5 },
+          { re: /\b(?:tell\s+me\s+more|how\s+does\s+it\s+work|let\s+me\s+hear\s+it)\b/i, w: 4 },
+          { re: /\b(?:email\s+me|text\s+me|send\s+me\s+info)\b/i, w: 3.5 }
+        ],
+        negate: [
+          /\b(?:not\s+interested|don'?t\s+make\s+(?:me|us)\s+an?\s+offer|no\s+offer|not\s+selling|never\s+selling)\b/i
         ]
       },
       {
         match: 'callback',
         label: 'Callback',
-        phrases: [
-          'call me back', 'call back', 'give me a call', 'call later', 'call me later',
-          'try me later', 'try back', 'busy right now', 'little busy', 'bit busy',
-          'at work', 'working right now', 'in a meeting', 'in class', 'at the doctor',
-          'driving', 'on the road', 'pulling into', 'dinner', 'eating', 'cooking',
-          'call tomorrow', 'call tonight', 'this evening', 'this afternoon', 'next week',
-          'after 5', 'after 6', 'after work', 'bad time', 'not a good time', 'caught me at',
-          'on the other line', 'call me at', 'reach me later', 'another time'
+        sticky: false,
+        requireExplicit: false,
+        strong: [
+          { re: /\bcall\s+(?:me|us)\s+back\b/i, w: 8.5 },
+          { re: /\bcall\s+(?:my|the)\s+(?:wife|husband|spouse|partner|brother|sister|son|daughter|mom|dad)\b/i, w: 8.5 },
+          { re: /\b(?:try|call)\s+(?:me\s+)?(?:later|tomorrow|tonight|next\s+week|this\s+(?:evening|afternoon))\b/i, w: 8 },
+          { re: /\b(?:bad|not\s+a\s+good)\s+time\b/i, w: 8 },
+          { re: /\bcaught\s+me\s+at\s+a\s+bad\s+time\b/i, w: 8.5 },
+          { re: /\bcall\s+after\s+(?:5|6|7|work|dinner)\b/i, w: 8 },
+          { re: /\breach\s+me\s+later\b/i, w: 7.5 },
+          { re: /\bon\s+the\s+other\s+line\b/i, w: 7 }
+        ],
+        medium: [
+          { re: /\b(?:busy\s+right\s+now|little\s+busy|bit\s+busy|at\s+work|working\s+right\s+now|in\s+a\s+meeting|in\s+class|driving|on\s+the\s+road|eating|dinner|cooking)\b/i, w: 4 }
+        ],
+        negate: [
+          /\b(?:don'?t|dont|never)\s+call\s+(?:me\s+)?back\b/i
         ]
       },
       {
         match: 'not interested',
         label: 'Not interested',
-        phrases: [
-          'not interested', 'no thank you', 'no thanks', 'no interest', 'definitely not',
-          'not selling', 'not for sale', 'not on the market', 'not looking to sell',
-          'no plans to sell', 'no desire to sell', 'not right now', 'never selling',
-          'already sold', 'just sold', 'under contract', 'listed with an agent', 'have a realtor',
-          'keeping it', 'keep it', 'keeping this', 'pass it down', 'family property',
-          'family land', 'family house', 'happy with it', "don't want to sell", 'dont want to sell',
-          'we are good', "we're good", "i'm good", 'im good', 'all set', "we're all set",
-          'not today', 'no maam', 'no sir', 'nope', 'nah'
+        sticky: false,
+        requireExplicit: false,
+        strong: [
+          { re: /\bnot\s+interested\b/i, w: 8.5 },
+          { re: /\bno\s+interest\b/i, w: 8.5 },
+          { re: /\b(?:not\s+selling|not\s+for\s+sale|not\s+on\s+the\s+market|never\s+selling)\b/i, w: 8.5 },
+          { re: /\b(?:not\s+looking\s+to\s+sell|no\s+plans\s+to\s+sell|no\s+desire\s+to\s+sell)\b/i, w: 8.5 },
+          { re: /\b(?:don'?t|dont|do\s+not)\s+want\s+to\s+sell\b/i, w: 8.5 },
+          { re: /\b(?:already|just)\s+sold\s+(?:it|the\s+(?:house|property|land))\b/i, w: 8 },
+          { re: /\b(?:keeping\s+(?:it|this)|keep\s+it\s+in\s+the\s+family|pass\s+it\s+down)\b/i, w: 7.5 },
+          { re: /\bno\s+thank\s+you\b/i, w: 7 },
+          { re: /\bno\s+thanks\b/i, w: 7 },
+          { re: /\bwe'?re\s+(?:good|all\s+set)\b/i, w: 6.5 },
+          { re: /\b(?:i'?m|im)\s+(?:good|all\s+set|not\s+selling)\b/i, w: 6.5 }
+        ],
+        medium: [
+          { re: /\b(?:not\s+right\s+now|not\s+today|definitely\s+not|happy\s+with\s+it|family\s+(?:property|land|house))\b/i, w: 4 }
+        ],
+        negate: [
+          /\b(?:make\s+(?:me|us)\s+an?\s+offer|what'?s\s+your\s+offer|how\s+much\s+(?:would|will)\s+you\s+pay|open\s+to\s+offers?)\b/i
         ]
       }
     ];
@@ -2038,6 +2202,42 @@
       'offer', 'cash offer', 'buy your property', 'buy your land', 'buy your house',
       'make you an offer', 'fair cash offer', 'interested in selling', 'purchase your'
     ];
+
+    function resetDispoState() {
+      _dispoState = {
+        turns: [],
+        scores: {},
+        lastHitTs: {},
+        lastHitTurn: {},
+        evidence: {},
+        lockedSticky: null,
+        hasSpeech: false,
+        lastWinner: '',
+        lastMargin: 0
+      };
+    }
+
+    function normalizeHomeownerText(raw) {
+      return String(raw || '')
+        .toLowerCase()
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[^a-z0-9'$*\s-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    // Reject bare filler / single-word answers ("yeah", "okay", "no", "yep", "sure", etc.)
+    const TRIVIAL_UTTERANCES = new Set([
+      'yes', 'yeah', 'yep', 'yup', 'mhmm', 'uh huh', 'okay', 'ok', 'sure', 'no', 'nope', 'nah',
+      'hello', 'hi', 'hey', 'uh', 'um', 'huh', 'what', 'alright', 'right', 'fine', 'good', 'thanks', 'thank you'
+    ]);
+
+    function isTrivialUtterance(norm) {
+      if (!norm) return true;
+      if (TRIVIAL_UTTERANCES.has(norm)) return true;
+      const words = norm.split(' ').filter(Boolean);
+      return words.length === 1 && norm.length <= 6;
+    }
 
     function findDispButtonByMatch(matchKey) {
       const mk = String(matchKey || '').toLowerCase();
@@ -2077,87 +2277,158 @@
     function resetSilenceTimer() {
       clearTimeout(_silenceTimer);
       if (!callActive) return;
-      const hasAnySpeech = capFinalLines.length > 0 || (capInterimText && capInterimText.trim().length > 0);
-      if (hasAnySpeech) return; // Never suggest Dead Call once the caller has spoken!
-
+      if (_dispoState.hasSpeech || capFinalLines.length > 0 || (capInterimText && capInterimText.trim().length > 0)) {
+        return;
+      }
       _silenceTimer = setTimeout(() => {
         if (!callActive) return;
-        const stillSilent = capFinalLines.length === 0 && (!capInterimText || !capInterimText.trim());
+        const stillSilent = !_dispoState.hasSpeech && capFinalLines.length === 0 && (!capInterimText || !capInterimText.trim());
         if (stillSilent && !_suggestedDisp) {
           setDispSuggestion('dead', '10s silence');
         }
       }, 10000);
     }
 
-    const STICKY_HIGH_PRIORITY_DISPOS = new Set(['do not call', 'wrong number', 'foreign language', 'business number']);
+    function evaluateTurnForDispo(rawTurnText, isFinalTurn = true) {
+      const norm = normalizeHomeownerText(rawTurnText);
+      if (!norm) return { winner: '', margin: 0, reason: '' };
 
-    function analyzeTranscriptForDispo(latestText = '') {
-      const fullText = [...capFinalLines, capInterimText, latestText].join(' ').toLowerCase();
-      if (!fullText.trim()) return;
-
-      if (OFFER_KEYWORDS.some(k => fullText.includes(k))) {
+      if (OFFER_KEYWORDS.some(k => norm.includes(k))) {
         _heardOffer = true;
       }
 
-      // 1. Check sticky high-priority dispos first (DNC, Wrong Number, Foreign, Business)
-      for (const rule of DISPO_RULES) {
-        if (!STICKY_HIGH_PRIORITY_DISPOS.has(rule.match)) continue;
-        const hit = rule.phrases.find(p => fullText.includes(p));
-        if (hit) {
-          setDispSuggestion(rule.match, `"${hit}"`);
-          return;
-        }
+      // Skip bare yes/no/okay fillers so they never trigger false positives
+      if (isTrivialUtterance(norm)) {
+        return { winner: _dispoState.lastWinner, margin: _dispoState.lastMargin, reason: 'trivial-ignored' };
       }
 
-      // If a sticky high-priority dispo is already locked, never overwrite it
-      const curLow = (_suggestedDisp || '').toLowerCase();
-      if ([...STICKY_HIGH_PRIORITY_DISPOS].some(k => curLow.includes(k))) {
-        return;
-      }
-
-      // 2. For non-sticky dispos, pick the MOST RECENT matched phrase in the transcript
-      let bestRule = null;
-      let bestPhrase = '';
-      let bestPos = -1;
-
-      for (const rule of DISPO_RULES) {
-        if (STICKY_HIGH_PRIORITY_DISPOS.has(rule.match)) continue;
-        for (const p of rule.phrases) {
-          const pos = fullText.lastIndexOf(p);
-          if (pos > bestPos) {
-            bestPos = pos;
-            bestRule = rule;
-            bestPhrase = p;
+      const turnIdx = _dispoState.turns.length;
+      if (isFinalTurn) {
+        _dispoState.turns.push(norm);
+        // Apply gentle decay to earlier tentative non-sticky scores
+        for (const k of Object.keys(_dispoState.scores)) {
+          if (k !== _dispoState.lockedSticky) {
+            _dispoState.scores[k] *= DISPO_ENGINE_CONFIG.turnDecay;
           }
         }
       }
 
-      if (bestRule) {
-        setDispSuggestion(bestRule.match, `"${bestPhrase}"`);
+      // Score current turn against all weighted rules
+      let strongHitInTurn = [];
+      for (const rule of DISPO_RULES_V2) {
+        // Check negation in the same turn first
+        if (rule.negate && rule.negate.some(re => re.test(norm))) {
+          continue;
+        }
+        let turnWeight = 0;
+        let hasStrong = false;
+        let matchedPhrase = '';
+
+        for (const s of rule.strong) {
+          const m = norm.match(s.re);
+          if (m) {
+            hasStrong = true;
+            if (s.w > turnWeight) {
+              turnWeight = s.w;
+              matchedPhrase = m[0];
+            }
+          }
+        }
+        if (!hasStrong) {
+          for (const med of rule.medium) {
+            const m = norm.match(med.re);
+            if (m && med.w > turnWeight) {
+              turnWeight = med.w;
+              matchedPhrase = m[0];
+            }
+          }
+        }
+
+        if (turnWeight <= 0) continue;
+
+        // Require explicit strong phrase for consequential/sticky dispositions
+        if (rule.requireExplicit && !hasStrong) {
+          // Only accumulate medium signal softly, never lock sticky on medium alone
+          if (isFinalTurn) {
+            _dispoState.scores[rule.match] = (_dispoState.scores[rule.match] || 0) + (turnWeight * 0.5);
+          }
+          continue;
+        }
+
+        if (isFinalTurn) {
+          let prev = _dispoState.scores[rule.match] || 0;
+          // Reversal boost: if homeowner previously leaned another non-sticky way and now makes an explicit statement
+          if (hasStrong && !_dispoState.lockedSticky && _dispoState.lastWinner && _dispoState.lastWinner !== rule.match) {
+            prev = Math.max(prev, (_dispoState.scores[_dispoState.lastWinner] || 0) * 0.65) + DISPO_ENGINE_CONFIG.reversalBoost;
+          }
+          _dispoState.scores[rule.match] = prev + turnWeight;
+          _dispoState.lastHitTs[rule.match] = Date.now();
+          _dispoState.lastHitTurn[rule.match] = turnIdx;
+          _dispoState.evidence[rule.match] = matchedPhrase;
+        }
+
+        if (hasStrong) {
+          strongHitInTurn.push({ match: rule.match, sticky: rule.sticky, w: turnWeight, phrase: matchedPhrase });
+        }
+      }
+
+      // Lock sticky high-priority disposition ONLY on explicit strong phrase
+      const stickyHit = strongHitInTurn.filter(h => h.sticky).sort((a, b) => b.w - a.w)[0];
+      if (stickyHit && !_dispoState.lockedSticky) {
+        _dispoState.lockedSticky = stickyHit.match;
+      }
+
+      if (_dispoState.lockedSticky) {
+        const key = _dispoState.lockedSticky;
+        _dispoState.lastWinner = key;
+        _dispoState.lastMargin = 99;
+        return { winner: key, margin: 99, reason: _dispoState.evidence[key] || 'explicit' };
+      }
+
+      // Rank candidates using current state scores (without mutating state for interim results)
+      const ranked = Object.entries(_dispoState.scores)
+        .filter(([k, v]) => v > 0)
+        .sort((a, b) => {
+          if (Math.abs(b[1] - a[1]) > 0.01) return b[1] - a[1];
+          return (_dispoState.lastHitTurn[b[0]] || 0) - (_dispoState.lastHitTurn[a[0]] || 0);
+        });
+
+      if (!ranked.length) {
+        return { winner: '', margin: 0, reason: '' };
+      }
+
+      const [topKey, topScore] = ranked[0];
+      const runnerScore = ranked.length > 1 ? ranked[1][1] : 0;
+      const margin = topScore - runnerScore;
+      const minNeed = DISPO_ENGINE_CONFIG.minScore[topKey] || 6;
+
+      // Precision first: if confidence or margin is too low, show NOTHING
+      if (topScore < minNeed || margin < DISPO_ENGINE_CONFIG.minMargin) {
+        return { winner: '', margin, reason: 'low-confidence' };
+      }
+
+      _dispoState.lastWinner = topKey;
+      _dispoState.lastMargin = margin;
+      return { winner: topKey, margin, reason: _dispoState.evidence[topKey] || '' };
+    }
+
+    function analyzeTranscriptForDispo(latestText = '', isFinalTurn = true) {
+      const res = evaluateTurnForDispo(latestText, isFinalTurn);
+      if (res && res.winner) {
+        setDispSuggestion(res.winner, res.reason);
+      } else if (res && res.reason === 'low-confidence' && !_dispoState.lockedSticky) {
+        // Low confidence / low margin -> show nothing
+        clearDispSuggestion(true);
       }
     }
 
     function applyCallEndFallbackSuggestion() {
-      // Always keep any matched keyword dispo (except Dead Call) so Wrong Number / DNC / etc. are never overwritten
       if (_suggestedDisp && !_suggestedDisp.toLowerCase().includes('dead')) return;
       const wordCount = [...capFinalLines, capInterimText].join(' ').trim().split(/\s+/).filter(Boolean).length;
-      if (wordCount === 0 && _lastCallDurationSec >= 9) {
+      if (!_dispoState.hasSpeech && wordCount === 0 && _lastCallDurationSec >= 9) {
         setDispSuggestion('dead', 'Silent call');
-        return;
       }
-      if (_heardOffer) {
-        setDispSuggestion('not interested', 'Hung up after offer');
-        return;
-      }
-      // If caller said affirmative/engaged words (yep, yeah, mhmmm, okay, retired, etc.), don't force "Not interested"
-      const textLow = [...capFinalLines, capInterimText].join(' ').toLowerCase();
-      const engagedSignals = ['yep', 'yeah', 'yes', 'mhmm', 'sure', 'okay', 'ok', 'retired', 'flexible', 'anytime'];
-      const seemsEngaged = engagedSignals.some(w => new RegExp(`\\b${w}\\b`).test(textLow));
-      if (_lastCallDurationSec >= 18 && wordCount >= 4 && !seemsEngaged) {
-        setDispSuggestion('not interested', 'Hung up mid-pitch');
-      } else if (!seemsEngaged) {
-        setDispSuggestion('not available', 'Hung up before offer');
-      }
+      // Precision-first: do NOT guess Not interested / Not available on ambiguous short hangups
     }
 
     function handleIncomingCaption(data) {
@@ -2176,9 +2447,10 @@
       updateCaptionStatusUI('live');
       if (data.text) {
         _lastCaptionActivityTs = Date.now();
-        clearTimeout(_silenceTimer); // Permanently cancel Dead Call timer once any speech arrives
+        _dispoState.hasSpeech = true;
+        clearTimeout(_silenceTimer);
         if (_suggestedDisp && _suggestedDisp.toLowerCase().includes('dead')) {
-          clearDispSuggestion();
+          clearDispSuggestion(true);
         }
         if (data.isFinal) {
           const cleanText = String(data.text).trim();
@@ -2186,13 +2458,14 @@
           if (cleanText && cleanText !== lastLine) {
             capFinalLines.push(cleanText);
             if (capFinalLines.length > 40) capFinalLines.shift();
+            analyzeTranscriptForDispo(cleanText, true);
           }
           capInterimText = '';
         } else {
           capInterimText = data.text;
+          analyzeTranscriptForDispo(data.text, false);
         }
         renderCaptionFeed();
-        analyzeTranscriptForDispo(data.text);
         if (!callActive && _postCallFallbackTimer) {
           clearTimeout(_postCallFallbackTimer);
           _postCallFallbackTimer = setTimeout(() => {
@@ -2201,6 +2474,7 @@
         }
       }
     }
+
 
     function toggleLiveCaptionStream() {
       if (capIsLive) {
@@ -2260,6 +2534,7 @@
       if (callActive) {
         if (!callStartTs) {
           clearTimeout(_postCallFallbackTimer);
+          resetDispoState();
           capFinalLines = [];
           capInterimText = '';
           _heardOffer = false;
