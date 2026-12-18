@@ -1602,6 +1602,16 @@
         </div>
 
         <div class="set-field">
+          <label class="set-label" for="setGeminiApiKey">✨ Gemini AI Disposition Key (Smart Context Engine)</label>
+          <input id="setGeminiApiKey" class="set-input" type="password" placeholder="Paste Gemini API key (e.g. AIza... or AQ...)" />
+          <label style="display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:var(--text-main);cursor:pointer;">
+            <input id="setGeminiEnabled" type="checkbox" style="width:15px;height:15px;accent-color:#10b981;" />
+            <span>Enable Gemini 2.5 Flash-Lite AI for live disposition suggestions (with instant local fallback)</span>
+          </label>
+          <div class="set-hint">Analyzes homeowner-only transcript using your 10 SOP rules. Falls back to local rules automatically if offline or rate-limited.</div>
+        </div>
+
+        <div class="set-field">
           <span class="set-label">⚡ Auto-Click Dispositions (Remote Control)</span>
           <div class="set-hint">Automatically clicks the disposition after the chosen delay (in seconds) once detected. Each one is controlled independently.</div>
           <div class="ac-row">
@@ -1969,6 +1979,16 @@
       return localStorage.getItem('rm_dg_auto_start') === '1';
     }
 
+    function getGeminiApiKey() {
+      return (localStorage.getItem('rm_gemini_api_key') || '').trim();
+    }
+
+    function getGeminiEnabled() {
+      const stored = localStorage.getItem('rm_gemini_enabled');
+      if (stored === null) return !!getGeminiApiKey();
+      return stored === '1';
+    }
+
     const DEFAULT_AUTO_CLICK = {
       voicemail: { enabled: false, sec: 3 },
       dead: { enabled: false, sec: 2 },
@@ -2063,9 +2083,13 @@
       const dlEl = document.getElementById('setDownloadFolder');
       const dgEl = document.getElementById('setDgApiKey');
       const autoEl = document.getElementById('setDgAutoStart');
+      const gemKeyEl = document.getElementById('setGeminiApiKey');
+      const gemEnEl = document.getElementById('setGeminiEnabled');
       if (dlEl) dlEl.value = getDownloadFolder();
       if (dgEl) dgEl.value = getDgApiKey();
       if (autoEl) autoEl.checked = getDgAutoStart();
+      if (gemKeyEl) gemKeyEl.value = getGeminiApiKey();
+      if (gemEnEl) gemEnEl.checked = getGeminiEnabled();
 
       const ac = getAutoClickConfig();
       const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
@@ -2082,11 +2106,15 @@
       const dlVal = (document.getElementById('setDownloadFolder')?.value || '').trim();
       const dgVal = (document.getElementById('setDgApiKey')?.value || '').trim();
       const autoVal = !!document.getElementById('setDgAutoStart')?.checked;
+      const gemKeyVal = (document.getElementById('setGeminiApiKey')?.value || '').trim();
+      const gemEnVal = !!document.getElementById('setGeminiEnabled')?.checked;
 
       localStorage.setItem('rm_download_folder', dlVal);
       if (dgVal) localStorage.setItem('rm_dg_api_key', dgVal);
       else localStorage.removeItem('rm_dg_api_key');
       localStorage.setItem('rm_dg_auto_start', autoVal ? '1' : '0');
+      localStorage.setItem('rm_gemini_api_key', gemKeyVal);
+      localStorage.setItem('rm_gemini_enabled', gemEnVal ? '1' : '0');
 
       const parseSec = (id, fallback) => {
         const v = parseFloat(document.getElementById(id)?.value);
@@ -2897,12 +2925,148 @@
       };
     }
 
+    // ===== LIGHTWEIGHT GEMINI AI DISPOSITION CLASSIFIER (WITH LOCAL FALLBACK) =====
+    let _aiDebounceTimer = null;
+    let _aiAbortCtrl = null;
+    let _aiCallGen = 0;
+    let _aiLastAnalyzedTranscript = '';
+    let _aiDecidedDispo = '';
+
+    const GEMINI_DISPO_SYSTEM_PROMPT = `You are a real-time cold-calling disposition classifier for US real estate wholesaling (vacant land and houses).
+You ONLY hear the HOMEOWNER's side of the call (the agent's mic is NOT transcribed).
+Choose the single best disposition from this exact list, OR return null if the homeowner's intent is still unclear/ambiguous:
+["Interested", "Not interested", "Voicemail", "Callback", "Not Available", "Dead Call", "Do Not Call", "Wrong Number", "Duplicate Lead", "Unqualified Lead", "Business Number", "Foreign Language Speaker", "Buyer Lead"]
+
+Strict SOP Rules:
+1. Short isolated replies ("Yeah", "Yep", "No", "Nope", "Okay", "Sure", "Hello?", "Mhmm") MUST return null unless paired with clear context.
+2. "Do Not Call" ONLY if they explicitly ask not to be called/contacted again, to be removed/taken off the list, or threaten legal/DNC action.
+3. Angry complaints about repeated calls WITHOUT asking to stop calling/be removed (e.g. "You guys keep calling me every day!") -> "Not interested".
+4. "Wrong Number" if wrong person/number OR if they already sold the property previously (e.g. "I sold that property 2 years ago").
+5. "Business Number" if IVR menu OR answered with a company/business name (e.g. "Smith Plumbing").
+6. "Callback" if they say they are busy / can't talk right now, ask to call later/tomorrow, say their spouse/family handles the property, OR say it's in probate / inherited with siblings and not settled yet.
+7. "Not interested" if they refuse to sell, are keeping it, or say it is currently listed with a realtor.
+8. Bare "How much are you offering?" or "What's your offer?" with NO price expectation, motivation, or willingness to sell -> return null. Only use "Interested" when they express genuine willingness/openness to sell or share a price/timeline/motivation.
+9. "Unqualified Lead" ONLY if they are a renter/tenant/property manager who does not own the property (NOT co-owners, spouses, or heirs).
+10. "Buyer Lead" if they want to buy properties/deals rather than sell.
+11. "Voicemail" for automated carrier/answering machine greetings (not a live human saying they are busy).
+12. Later clear statements override earlier tentative ones (e.g. "Not interested" -> later "Actually, make me an offer" = "Interested"), EXCEPT "Do Not Call" which stays locked.
+
+Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidence": "high|medium|low", "reason": "<short 5-word reason>"}`;
+
+    function mapAiLabelToMatchKey(lbl) {
+      if (!lbl) return '';
+      const l = String(lbl).toLowerCase().trim();
+      if (l === 'null' || l === 'none' || l === 'unknown') return '';
+      if (l === 'interested') return 'interested';
+      if (l === 'not interested') return 'not interested';
+      if (l === 'voicemail') return 'voicemail';
+      if (l === 'callback') return 'callback';
+      if (l === 'not available') return 'not available';
+      if (l === 'dead call' || l === 'dead') return 'dead';
+      if (l === 'do not call' || l === 'dnc') return 'do not call';
+      if (l === 'wrong number') return 'wrong number';
+      if (l === 'duplicate lead' || l === 'duplicate') return 'duplicate';
+      if (l === 'unqualified lead' || l === 'unqualified') return 'unqualified';
+      if (l === 'business number') return 'business number';
+      if (l === 'foreign language speaker' || l === 'foreign language') return 'foreign language';
+      if (l === 'buyer lead' || l === 'buyer') return 'buyer';
+      return '';
+    }
+
+    async function queryGeminiForDispo(transcriptText, genId) {
+      const apiKey = getGeminiApiKey();
+      if (!apiKey || !getGeminiEnabled()) return null;
+      const clean = String(transcriptText || '').trim();
+      if (!clean || clean === _aiLastAnalyzedTranscript) return null;
+      if (isAmbiguousShortResponse(normalizeHomeownerText(clean))) return null;
+
+      _aiLastAnalyzedTranscript = clean;
+      if (_aiAbortCtrl) {
+        try { _aiAbortCtrl.abort(); } catch (e) {}
+      }
+      _aiAbortCtrl = new AbortController();
+      const timeoutId = setTimeout(() => {
+        try { _aiAbortCtrl.abort(); } catch (e) {}
+      }, 3500);
+
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: _aiAbortCtrl.signal,
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: GEMINI_DISPO_SYSTEM_PROMPT }] },
+            contents: [{ role: 'user', parts: [{ text: 'Homeowner transcript so far:
+' + clean }] }],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 90,
+              responseMimeType: 'application/json'
+            }
+          })
+        });
+        clearTimeout(timeoutId);
+        if (!resp.ok) return null;
+        const json = await resp.json();
+        if (genId !== _aiCallGen) return null; // stale call
+
+        const rawOut = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parsed = JSON.parse(rawOut);
+        const matchKey = mapAiLabelToMatchKey(parsed?.disposition);
+        const conf = String(parsed?.confidence || '').toLowerCase();
+        const reason = String(parsed?.reason || 'AI').trim();
+
+        // Respect compliance hard-lock on Do Not Call
+        if (_dispoState.hardLocked === 'do not call' && matchKey !== 'do not call') {
+          return null;
+        }
+
+        if (matchKey && (conf === 'high' || conf === 'medium')) {
+          _aiDecidedDispo = matchKey;
+          if (matchKey === 'do not call') _dispoState.hardLocked = 'do not call';
+          setDispSuggestion(matchKey, '✨ AI: ' + reason);
+        } else {
+          _aiDecidedDispo = '';
+          if (!_dispoState.hardLocked) {
+            clearDispSuggestion(true);
+          }
+        }
+        return parsed;
+      } catch (err) {
+        clearTimeout(timeoutId);
+        return null; // Seamless fallback to local engine
+      }
+    }
+
+    function scheduleGeminiDispoCheck(immediate = false) {
+      if (!getGeminiEnabled() || !getGeminiApiKey()) return;
+      const fullTranscript = capFinalLines.join('
+').trim();
+      if (!fullTranscript) return;
+      clearTimeout(_aiDebounceTimer);
+      const genId = _aiCallGen;
+      const delay = immediate ? 50 : 450;
+      _aiDebounceTimer = setTimeout(() => {
+        queryGeminiForDispo(fullTranscript, genId);
+      }, delay);
+    }
+
     function analyzeTranscriptForDispo(latestText = '', isFinalTurn = true) {
       const res = evaluateTurnForDispo(latestText, isFinalTurn);
-      if (res && res.winner) {
-        setDispSuggestion(res.winner, res.reason);
-      } else if (res && res.abstained && !_dispoState.hardLocked && !_dispoState.softLocked && res.reason !== 'ambiguous-short-response') {
-        clearDispSuggestion(true);
+      const aiActive = getGeminiEnabled() && !!getGeminiApiKey();
+
+      // If AI is disabled, use local engine directly; if AI is enabled, let local engine provide instant preview until AI responds
+      if (!aiActive || !_aiDecidedDispo) {
+        if (res && res.winner) {
+          setDispSuggestion(res.winner, res.reason);
+        } else if (res && res.abstained && !_dispoState.hardLocked && !_dispoState.softLocked && res.reason !== 'ambiguous-short-response' && !aiActive) {
+          clearDispSuggestion(true);
+        }
+      }
+
+      if (isFinalTurn && aiActive) {
+        scheduleGeminiDispoCheck(!callActive);
       }
       return res;
     }
@@ -3038,6 +3202,10 @@
       if (callActive) {
         if (!callStartTs) {
           clearTimeout(_postCallFallbackTimer);
+          clearTimeout(_aiDebounceTimer);
+          _aiCallGen++;
+          _aiLastAnalyzedTranscript = '';
+          _aiDecidedDispo = '';
           resetDispoState();
           capFinalLines = [];
           capInterimText = '';
