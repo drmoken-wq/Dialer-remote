@@ -1215,6 +1215,9 @@
     <!-- LEFT ON PC: QUICK CONTROLS + STATUS + DISPOSITIONS -->
     <section class="panel-controls">
       <div class="toolbar-row">
+        <button class="quick-btn" style="border-color:rgba(16,185,129,0.5);color:#6ee7b7;" onclick="openLeadFromClipboard()">
+          <span>🔗 Open Lead</span>
+        </button>
         <button class="quick-btn" onclick="sendCmd('toggleDiscord', '')">
           <span>🎧 Discord Deafen</span>
           <span class="kbd" data-hk="discord">Ctrl+Q</span>
@@ -2921,6 +2924,25 @@
     });
 
     const _cmdLastSent = {};
+
+    async function openLeadFromClipboard() {
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+          const text = await navigator.clipboard.readText();
+          const match = String(text || '').match(/https?:\/\/[^\s"'<>]*airtable\.com[^\s"'<>]*/i);
+          if (match) {
+            sendCmd('OPEN_LEAD_URL', match[0]);
+            showToast('🚀 Opening Airtable lead on laptop...');
+            return;
+          }
+        }
+      } catch (e) {
+        // Permission denied or clipboard unavailable on this device — fallback to laptop clipboard
+      }
+      sendCmd('OPEN_LEAD_FROM_LAPTOP_CLIPBOARD', '');
+      showToast('💻 Reading laptop clipboard for Airtable link...');
+    }
+
     function sendCmd(action, label) {
       if (!client || !client.connected || !room) {
         showToast('Not connected to dialer');
