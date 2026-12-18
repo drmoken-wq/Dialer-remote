@@ -1763,7 +1763,7 @@
         }
       }
       if (btnEl && typeof btnEl.blur === 'function') btnEl.blur();
-      clearDispSuggestion();
+      clearDispSuggestion(true);
       sendCmd('clickButton', lbl);
     }
 
@@ -1901,6 +1901,8 @@
     let _suggestedReason = '';
     let _silenceTimer = null;
     let _postCallFallbackTimer = null;
+    let _delayedClearTimer = null;
+    let _dispHoldUntilTs = 0;
     let _lastCaptionActivityTs = 0;
     let _heardOffer = false;
     let _lastCallDurationSec = 0;
@@ -2043,7 +2045,17 @@
       }) || null;
     }
 
-    function clearDispSuggestion() {
+    function clearDispSuggestion(force = false) {
+      if (!force && _suggestedDisp && Date.now() < _dispHoldUntilTs) {
+        clearTimeout(_delayedClearTimer);
+        const waitMs = Math.max(0, _dispHoldUntilTs - Date.now());
+        _delayedClearTimer = setTimeout(() => {
+          clearDispSuggestion(true);
+        }, waitMs);
+        return;
+      }
+      clearTimeout(_delayedClearTimer);
+      _dispHoldUntilTs = 0;
       _suggestedDisp = '';
       _suggestedReason = '';
       document.querySelectorAll('.disp-btn.suggested').forEach(b => b.classList.remove('suggested'));
@@ -2277,6 +2289,10 @@
         clearTimeout(_postCallFallbackTimer);
         if (callStartTs > 0) {
           _lastCallDurationSec = Math.floor((Date.now() - callStartTs) / 1000);
+          // Hold any existing suggestion for at least 2.5s after hangup so it doesn't vanish instantly
+          if (_suggestedDisp) {
+            _dispHoldUntilTs = Math.max(_dispHoldUntilTs, Date.now() + 2500);
+          }
           // Wait 1.5s for any final Deepgram caption chunks before running fallback
           _postCallFallbackTimer = setTimeout(() => {
             applyCallEndFallbackSuggestion();
@@ -2970,9 +2986,9 @@
                 if (notesEl) notesEl.value = '';
                 if (stEl) stEl.textContent = 'Ready';
                 currentMv = null;
-                clearDispSuggestion();
-                document.querySelectorAll('.disp-btn.sent, .disp-btn.suggested').forEach(b => {
-                  b.classList.remove('sent', 'suggested');
+                clearDispSuggestion(false);
+                document.querySelectorAll('.disp-btn.sent').forEach(b => {
+                  b.classList.remove('sent');
                 });
                 if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('disp-btn')) {
                   document.activeElement.blur();
