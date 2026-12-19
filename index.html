@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-groq-hybrid-v6 -->
+<!-- dialer-remote-status-timer-v7 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -403,6 +403,65 @@
       font-weight: 700;
     }
     .ac-banner.show { display: flex; }
+    .st-timer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .st-timer-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .st-timer-select, .st-timer-min {
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: rgba(15, 23, 42, 0.95);
+      color: var(--text-main);
+      font-size: 11.5px;
+      font-weight: 700;
+      outline: none;
+    }
+    .st-timer-min {
+      width: 58px;
+      text-align: center;
+      color: #fde047;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .st-timer-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .st-timer-countdown {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fef08a;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      font-weight: 800;
+    }
+    .st-timer-countdown.show { display: inline-flex; }
+    .st-timer-countdown.ringing {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: #f87171;
+      color: #fecaca;
+      animation: pulseAnim 0.9s infinite;
+    }
     body.hide-hotkeys .kbd { display: none; }
 
     .status-strip {
@@ -1346,6 +1405,24 @@
 
       <div id="statusStrip" class="status-strip"></div>
 
+      <div class="st-timer-bar">
+        <div class="st-timer-left">
+          <span style="font-weight:800;color:var(--text-muted);">⏱️ Status Timer:</span>
+          <select id="stTimerTarget" class="st-timer-select">
+            <option value="break">Break</option>
+            <option value="meeting">Meeting</option>
+            <option value="lead submission">Lead Submission</option>
+          </select>
+          <input id="stTimerMin" class="st-timer-min" type="number" min="0.5" max="120" step="0.5" value="5" title="Minutes" />
+          <span style="color:var(--text-dim);font-size:11px;">min</span>
+          <button class="mini-btn" style="background:#d97706;border-color:#fbbf24;color:#fff;" onclick="setStatusTimerFromUI()">▶ Set</button>
+        </div>
+        <div class="st-timer-right">
+          <span id="stTimerCountdown" class="st-timer-countdown">⏱️ 00:00</span>
+          <button id="stTimerCancelBtn" class="mini-btn danger" style="display:none;" onclick="clearStatusTimer(true)">✕ Clear</button>
+        </div>
+      </div>
+
       <div id="dispCard" class="disp-card" style="display:none;">
         <div class="section-hdr">
           <span class="section-title">Dispositions</span>
@@ -1933,6 +2010,93 @@
       sendCmd('clickButton', lbl);
     }
 
+    // ===== STATUS TIMER + INTERMITTENT ALARM (LEAD SUBMISSION / MEETING / BREAK) =====
+    let _stTimer = null; // { status: 'break', label: 'Break', endTs: 123456 }
+    let _stTimerTick = null;
+    let _stAlarmInt = null;
+    let _stAudioCtx = null;
+    let _lastKnownStatusNorm = '';
+
+    function playStatusBeep() {
+      try {
+        if (!_stAudioCtx) _stAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (_stAudioCtx.state === 'suspended') _stAudioCtx.resume();
+        [0, 0.22].forEach(offset => {
+          const osc = _stAudioCtx.createOscillator();
+          const gain = _stAudioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 880;
+          gain.gain.setValueAtTime(0.28, _stAudioCtx.currentTime + offset);
+          gain.gain.exponentialRampToValueAtTime(0.001, _stAudioCtx.currentTime + offset + 0.16);
+          osc.connect(gain);
+          gain.connect(_stAudioCtx.destination);
+          osc.start(_stAudioCtx.currentTime + offset);
+          osc.stop(_stAudioCtx.currentTime + offset + 0.17);
+        });
+      } catch (e) {}
+    }
+
+    function clearStatusTimer(showNotice = false) {
+      if (_stTimerTick) { clearInterval(_stTimerTick); _stTimerTick = null; }
+      if (_stAlarmInt) { clearInterval(_stAlarmInt); _stAlarmInt = null; }
+      const hadTimer = !!_stTimer;
+      _stTimer = null;
+      const cd = document.getElementById('stTimerCountdown');
+      const cb = document.getElementById('stTimerCancelBtn');
+      if (cd) { cd.classList.remove('show', 'ringing'); cd.textContent = '⏱️ 00:00'; }
+      if (cb) cb.style.display = 'none';
+      if (showNotice && hadTimer) showToast('⏱️ Status timer cleared');
+    }
+
+    function updateStatusTimerUI() {
+      if (!_stTimer) return;
+      const cd = document.getElementById('stTimerCountdown');
+      const cb = document.getElementById('stTimerCancelBtn');
+      const remMs = _stTimer.endTs - Date.now();
+      if (cb) cb.style.display = 'inline-block';
+      if (remMs <= 0) {
+        if (cd) {
+          cd.classList.add('show', 'ringing');
+          cd.textContent = `🔔 ${_stTimer.label} TIME UP!`;
+        }
+        if (!_stAlarmInt) {
+          playStatusBeep();
+          _stAlarmInt = setInterval(playStatusBeep, 1500);
+        }
+        return;
+      }
+      const totalSec = Math.ceil(remMs / 1000);
+      if (cd) {
+        cd.classList.add('show');
+        cd.classList.remove('ringing');
+        cd.textContent = `⏱️ ${_stTimer.label}: ${fmtTimer(totalSec)}`;
+      }
+    }
+
+    function setStatusTimerFromUI() {
+      const sel = document.getElementById('stTimerTarget');
+      const minEl = document.getElementById('stTimerMin');
+      const statusNorm = (sel?.value || 'break').toLowerCase().trim();
+      const label = sel?.options?.[sel.selectedIndex]?.text || statusNorm;
+      const mins = Math.max(0.5, Math.min(120, parseFloat(minEl?.value) || 5));
+
+      clearStatusTimer(false);
+      // Unlock audio context on user click so the alarm plays reliably later
+      try {
+        if (!_stAudioCtx) _stAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (_stAudioCtx.state === 'suspended') _stAudioCtx.resume();
+      } catch (e) {}
+
+      _stTimer = {
+        status: statusNorm,
+        label,
+        endTs: Date.now() + Math.round(mins * 60 * 1000)
+      };
+      updateStatusTimerUI();
+      _stTimerTick = setInterval(updateStatusTimerUI, 500);
+      showToast(`⏱️ Timer set: ${label} (${mins} min)`);
+    }
+
     function updateStatusUI(statusText, durationText, locked) {
       const pill = document.getElementById('topStatusPill');
       const lockIcon = locked ? '🔒 ' : '● ';
@@ -1943,6 +2107,10 @@
       else if (statusText && statusText.toLowerCase() !== 'ready') pill.classList.add('paused');
 
       const normSt = (statusText || '').toLowerCase();
+      if (_stTimer && _lastKnownStatusNorm === _stTimer.status && normSt !== _stTimer.status) {
+        clearStatusTimer(false);
+      }
+      _lastKnownStatusNorm = normSt;
       document.querySelectorAll('.st-btn').forEach(b => {
         b.classList.toggle('active', normSt && b.dataset.status === normSt);
       });
