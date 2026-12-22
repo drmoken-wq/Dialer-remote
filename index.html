@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v13-top-icons -->
+<!-- dialer-remote-v14-sticky-call-header -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -764,13 +764,17 @@
     }
 
     .call-header {
+      position: sticky;
+      top: 0;
+      z-index: 15;
+      background: var(--bg-panel);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding-bottom: 14px;
+      padding: 18px 18px 14px;
+      margin: -18px -18px 16px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 16px;
     }
 
     .call-badge {
@@ -1293,8 +1297,11 @@
         padding: 12px;
       }
       .call-header {
-        padding-bottom: 10px;
-        margin-bottom: 10px;
+        position: sticky;
+        top: 0;
+        z-index: 15;
+        padding: 12px 12px 10px;
+        margin: -12px -12px 10px;
       }
       .call-timer {
         font-size: 18px;
