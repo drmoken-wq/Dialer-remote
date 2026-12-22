@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-status-timer-v7 -->
+<!-- dialer-remote-v8-no-scroll -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -62,6 +62,7 @@
     }
 
     html, body {
+      overflow-anchor: none;
       height: 100%;
       background: var(--bg-base);
       color: var(--text-main);
@@ -699,6 +700,7 @@
 
     /* ===== RIGHT PANEL: LEAD PROFILE & LIVE CALL ===== */
     .profile-card {
+      overflow-anchor: none;
       flex: 1;
       display: flex;
       flex-direction: column;
@@ -1405,7 +1407,7 @@
 
       <div id="statusStrip" class="status-strip"></div>
 
-      <div class="st-timer-bar">
+      <div id="stTimerBar" class="st-timer-bar" style="display:none;">
         <div class="st-timer-left">
           <span style="font-weight:800;color:var(--text-muted);">⏱️ Status Timer:</span>
           <select id="stTimerTarget" class="st-timer-select">
@@ -2045,6 +2047,11 @@
       const cb = document.getElementById('stTimerCancelBtn');
       if (cd) { cd.classList.remove('show', 'ringing'); cd.textContent = '⏱️ 00:00'; }
       if (cb) cb.style.display = 'none';
+      const timedStatuses = ['break', 'meeting', 'lead submission'];
+      const timerBar = document.getElementById('stTimerBar');
+      if (timerBar && !timedStatuses.some(ts => _lastKnownStatusNorm.includes(ts))) {
+        timerBar.style.display = 'none';
+      }
       if (showNotice && hadTimer) showToast('⏱️ Status timer cleared');
     }
 
@@ -2111,6 +2118,17 @@
         clearStatusTimer(false);
       }
       _lastKnownStatusNorm = normSt;
+
+      const timedStatuses = ['break', 'meeting', 'lead submission'];
+      const matchedTimed = timedStatuses.find(ts => normSt.includes(ts));
+      const timerBar = document.getElementById('stTimerBar');
+      const timerSel = document.getElementById('stTimerTarget');
+      if (timerBar) {
+        timerBar.style.display = (matchedTimed || _stTimer) ? 'flex' : 'none';
+      }
+      if (matchedTimed && timerSel && !_stTimer) {
+        timerSel.value = matchedTimed;
+      }
       document.querySelectorAll('.st-btn').forEach(b => {
         b.classList.toggle('active', normSt && b.dataset.status === normSt);
       });
@@ -4050,7 +4068,7 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
       if (btn) btn.classList.toggle('active-toggle', mvInlineOpen);
       if (mvInlineOpen) {
         sendCmd('refreshMV', '');
-        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        // Removed auto-scroll so reading position stays stable
       }
     }
 
