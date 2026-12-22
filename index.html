@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v10-full-mv-snap -->
+<!-- dialer-remote-v11-full-mv-snap-fix -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -3935,7 +3935,8 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
         const srcCard = document.getElementById('profileCard');
         const clone = srcCard.cloneNode(true);
 
-        clone.style.position = 'fixed';
+        clone.removeAttribute('id');
+        clone.style.position = 'absolute';
         clone.style.left = '-9999px';
         clone.style.top = '0';
         clone.style.width = '540px';
@@ -3967,8 +3968,8 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
         }
         const cMvBody = clone.querySelector('#mvInlineBody');
         if (cMvBody) {
-          cMvBody.style.maxHeight = 'none';
-          cMvBody.style.overflow = 'visible';
+          cMvBody.removeAttribute('id');
+          cMvBody.style.cssText = 'max-height: none !important; height: auto !important; overflow: visible !important; overflow-y: visible !important;';
         }
 
         document.body.appendChild(clone);
