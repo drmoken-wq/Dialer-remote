@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v15-sticky-fix -->
+<!-- dialer-remote-v16-sticky-corners-fix -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -776,7 +776,6 @@
       margin: -18px -18px 14px;
       background: var(--bg-panel);
       border-bottom: 1px solid var(--border);
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     }
 
     .call-badge {
@@ -1267,7 +1266,7 @@
         overflow-y: visible;
       }
       .profile-card {
-        overflow: visible;
+        overflow: clip;
       }
       .call-header {
         position: sticky;
@@ -1275,9 +1274,8 @@
         z-index: 30;
         padding: 10px 12px;
         margin: -12px -12px 10px;
-        background: rgba(16, 23, 38, 0.96);
-        backdrop-filter: blur(8px);
-        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        background: var(--bg-panel);
+        border-radius: 0;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
       }
       .topbar {
