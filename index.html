@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v8-no-scroll -->
+<!-- dialer-remote-v9-scroll-lock -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -62,7 +62,6 @@
     }
 
     html, body {
-      overflow-anchor: none;
       height: 100%;
       background: var(--bg-base);
       color: var(--text-main);
@@ -700,7 +699,6 @@
 
     /* ===== RIGHT PANEL: LEAD PROFILE & LIVE CALL ===== */
     .profile-card {
-      overflow-anchor: none;
       flex: 1;
       display: flex;
       flex-direction: column;
@@ -876,6 +874,11 @@
       border-radius: var(--radius-md);
       background: rgba(15, 23, 42, 0.85);
       border: 1px solid rgba(59, 130, 246, 0.4);
+    }
+    #mvInlineBody {
+      max-height: 220px;
+      overflow-y: auto;
+      overflow-anchor: none;
     }
     .cap-inline-card {
       margin-bottom: 12px;
@@ -4097,10 +4100,21 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
       currentMv = mv || null;
       const inlineBody = document.getElementById('mvInlineBody');
       const modalBody = document.getElementById('mvBody');
+      const dispAnchor = document.getElementById('dispCard');
+      const prevDispTop = (dispAnchor && dispAnchor.offsetParent && window.scrollY > 40)
+        ? dispAnchor.getBoundingClientRect().top
+        : null;
+      const restoreDispAnchor = () => {
+        if (prevDispTop !== null && dispAnchor) {
+          const delta = dispAnchor.getBoundingClientRect().top - prevDispTop;
+          if (Math.abs(delta) > 1) window.scrollBy(0, delta);
+        }
+      };
       if (!mv) {
         const empty = '<div style="color:var(--text-muted);font-size:12.5px;">No Market Value data available.</div>';
         if (inlineBody) inlineBody.innerHTML = empty;
         if (modalBody) modalBody.innerHTML = empty;
+        restoreDispAnchor();
         return;
       }
       const entries = Object.entries(mv).filter(([k, v]) => v && typeof v !== 'object');
@@ -4110,6 +4124,7 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
         return `<div class="mv-inline-item"${spanStyle}><div class="mv-inline-k">${escapeHtml(k)}</div><div class="mv-inline-v">${formatMvValue(k, v)}</div></div>`;
       }).join('') + '</div>';
       if (inlineBody) inlineBody.innerHTML = inlineHtml;
+      restoreDispAnchor();
       if (modalBody) modalBody.innerHTML = '<div class="kv-grid">' + entries.map(([k, v]) => {
         const isUrl = /^https?:\/\//i.test(String(v).trim());
         const spanStyle = isUrl ? ' style="grid-column: 1 / -1;"' : '';
