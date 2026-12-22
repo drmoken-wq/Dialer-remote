@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v11-full-mv-snap-fix -->
+<!-- dialer-remote-v12-mv-field-order -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -4123,7 +4123,29 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
         restoreDispAnchor();
         return;
       }
-      const entries = Object.entries(mv).filter(([k, v]) => v && typeof v !== 'object');
+      const MV_FIELD_ORDER = [
+        'address',
+        'marketValue',
+        'value15x',
+        'marketStatus',
+        'beds',
+        'baths',
+        'sqft',
+        'yearBuilt',
+        'propertyType',
+        'linkText',
+        'linkUrl'
+      ];
+      const entries = Object.entries(mv)
+        .filter(([k, v]) => v && typeof v !== 'object')
+        .sort(([ka], [kb]) => {
+          const ia = MV_FIELD_ORDER.indexOf(ka);
+          const ib = MV_FIELD_ORDER.indexOf(kb);
+          if (ia === -1 && ib === -1) return ka.localeCompare(kb);
+          if (ia === -1) return 1;
+          if (ib === -1) return -1;
+          return ia - ib;
+        });
       const inlineHtml = '<div class="mv-inline-grid">' + entries.map(([k, v]) => {
         const isUrl = /^https?:\/\//i.test(String(v).trim());
         const spanStyle = isUrl ? ' style="grid-column: 1 / -1;"' : '';
