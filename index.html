@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v9-scroll-lock -->
+<!-- dialer-remote-v10-full-mv-snap -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -3964,6 +3964,11 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
           cMv.style.display = 'block';
           const mvActs = cMv.querySelector('.field-actions');
           if (mvActs) mvActs.remove();
+        }
+        const cMvBody = clone.querySelector('#mvInlineBody');
+        if (cMvBody) {
+          cMvBody.style.maxHeight = 'none';
+          cMvBody.style.overflow = 'visible';
         }
 
         document.body.appendChild(clone);
