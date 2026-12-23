@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v30-company-and-county-speak -->
+<!-- dialer-remote-v31-open-lead-dedup -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -3877,8 +3877,8 @@
         showToast('Not connected to dialer');
         return;
       }
-      // Deduplicate rapid saveAudio / saveScreenshot sends (within 4 seconds)
-      if (action === 'saveAudio' || action === 'saveScreenshot') {
+      // Deduplicate rapid saveAudio / saveScreenshot / OPEN_LEAD sends (within 4 seconds)
+      if (action === 'saveAudio' || action === 'saveScreenshot' || action === 'OPEN_LEAD_URL' || action === 'OPEN_LEAD_FROM_LAPTOP_CLIPBOARD') {
         const now = Date.now();
         if (_cmdLastSent[action] && (now - _cmdLastSent[action]) < 4000) {
           return;
