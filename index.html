@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v31-open-lead-dedup -->
+<!-- dialer-remote-v32-confirm-before-close -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -3972,6 +3972,13 @@
       const tb = document.querySelector('.topbar');
       if (tb) new ResizeObserver(syncTopbarHeight).observe(tb);
     }
+
+    // Prevent accidental tab/window close
+    window.addEventListener('beforeunload', (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    });
 
     applyHotkeyUI();
     renderButtons();
