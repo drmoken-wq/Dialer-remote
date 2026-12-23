@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v18-mobile-compact -->
+<!-- dialer-remote-v19-compact-mv -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -981,6 +981,29 @@
     }
     .mv-inline-k { font-size: 10px; color: var(--text-muted); margin-bottom: 2px; }
     .mv-inline-v { font-size: 13px; font-weight: 800; color: #fff; word-break: break-word; }
+    .mv-compact-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 2px;
+      font-size: 12.5px;
+      line-height: 1.35;
+      color: var(--text-main);
+    }
+    .mv-compact-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .mv-compact-line.muted {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .mv-val-hl { color: #34d399; font-weight: 800; }
+    .mv-val-15 { color: #93c5fd; font-weight: 800; }
+    .mv-sep { color: var(--text-dim); }
+    .mv-link-inline { color: #60a5fa; text-decoration: underline; font-weight: 700; }
 
     .waiting-state {
       flex: 1;
@@ -1635,8 +1658,8 @@
             <div id="leadAddress" class="info-val">—</div>
           </div>
 
-          <div class="info-grid-2">
-            <div class="info-block">
+          <div id="leadCountySizeGrid" class="info-grid-2">
+            <div id="leadCountyWrap" class="info-block">
               <div class="info-hdr">
                 <span class="field-lbl">County</span>
                 <div class="field-actions">
@@ -1646,7 +1669,7 @@
               </div>
               <div id="leadCounty" class="info-val">—</div>
             </div>
-            <div class="info-block">
+            <div id="leadSizeWrap" class="info-block">
               <div class="info-hdr">
                 <span class="field-lbl">Lot Size</span>
                 <button class="act-chip" onclick="copyField('size')" title="Copy Size">📋</button>
@@ -3887,8 +3910,27 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
         document.getElementById('leadPhone').textContent = currentProfile.phone || '—';
         const fullAddr = [currentProfile.address, currentProfile.city, currentProfile.state, currentProfile.zip].filter(Boolean).join(', ');
         document.getElementById('leadAddress').textContent = fullAddr || '—';
-        document.getElementById('leadCounty').textContent = currentProfile.county || '—';
-        document.getElementById('leadSize').textContent = currentProfile.size || '—';
+        const countyVal = String(currentProfile.county || '').trim();
+        const sizeVal = String(currentProfile.size || '').trim();
+        const hasCounty = !!countyVal && countyVal !== '—' && countyVal !== '-';
+        const hasSize = !!sizeVal && sizeVal !== '—' && sizeVal !== '-';
+
+        const countyWrap = document.getElementById('leadCountyWrap');
+        const sizeWrap = document.getElementById('leadSizeWrap');
+        const csGrid = document.getElementById('leadCountySizeGrid');
+
+        if (countyWrap) countyWrap.style.display = hasCounty ? 'block' : 'none';
+        if (sizeWrap) sizeWrap.style.display = hasSize ? 'block' : 'none';
+        if (csGrid) {
+          if (!hasCounty && !hasSize) {
+            csGrid.style.display = 'none';
+          } else {
+            csGrid.style.display = 'grid';
+            csGrid.style.gridTemplateColumns = (hasCounty && hasSize) ? '1fr 1fr' : '1fr';
+          }
+        }
+        document.getElementById('leadCounty').textContent = countyVal || '—';
+        document.getElementById('leadSize').textContent = sizeVal || '—';
 
         const apnWrap = document.getElementById('leadApnWrap');
         if (currentProfile.apn) {
@@ -4278,11 +4320,45 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
           if (ib === -1) return -1;
           return ia - ib;
         });
-      const inlineHtml = '<div class="mv-inline-grid">' + entries.map(([k, v]) => {
-        const isUrl = /^https?:\/\//i.test(String(v).trim());
-        const spanStyle = isUrl ? ' style="grid-column: 1 / -1;"' : '';
-        return `<div class="mv-inline-item"${spanStyle}><div class="mv-inline-k">${escapeHtml(k)}</div><div class="mv-inline-v">${formatMvValue(k, v)}</div></div>`;
-      }).join('') + '</div>';
+      const cleanMvVal = (v) => {
+        const s = String(v || '').trim();
+        return (!s || /^not\s*found$/i.test(s) || /^n\/a$/i.test(s)) ? '' : s;
+      };
+      const mvAddr = cleanMvVal(mv.address);
+      const mvVal = cleanMvVal(mv.marketValue);
+      const mv15 = cleanMvVal(mv.value15x);
+      const mvStatus = cleanMvVal(mv.marketStatus);
+      const mvBeds = cleanMvVal(mv.beds);
+      const mvBaths = cleanMvVal(mv.baths);
+      const mvSqft = cleanMvVal(mv.sqft);
+      const mvYear = cleanMvVal(mv.yearBuilt);
+      const mvType = cleanMvVal(mv.propertyType);
+      const mvLinkUrl = cleanMvVal(mv.linkUrl);
+      const mvLinkTxt = cleanMvVal(mv.linkText) || 'Link';
+
+      const line1Parts = [];
+      if (mvAddr) line1Parts.push(`<span style="font-weight:700;color:#fff;">${escapeHtml(mvAddr)}</span>`);
+      if (mvVal) line1Parts.push(`<span class="mv-val-hl">${escapeHtml(mvVal)}</span>`);
+      if (mv15) line1Parts.push(`<span class="mv-val-15">1.5x: ${escapeHtml(mv15)}</span>`);
+      if (mvLinkUrl && /^https?:\/\//i.test(mvLinkUrl)) {
+        line1Parts.push(`<a class="mv-link-inline" href="${escapeHtml(mvLinkUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(mvLinkTxt)} ↗</a>`);
+      }
+
+      const line2Parts = [];
+      if (mvStatus) line2Parts.push(`<span>${escapeHtml(mvStatus)}</span>`);
+      if (mvBeds || mvBaths) {
+        const bb = [mvBeds ? `${mvBeds} bd` : '', mvBaths ? `${mvBaths} ba` : ''].filter(Boolean).join(' / ');
+        line2Parts.push(`<span>${escapeHtml(bb)}</span>`);
+      }
+      if (mvSqft) line2Parts.push(`<span>${escapeHtml(mvSqft)}</span>`);
+      if (mvYear) line2Parts.push(`<span>Built ${escapeHtml(mvYear)}</span>`);
+      if (mvType) line2Parts.push(`<span>${escapeHtml(mvType)}</span>`);
+
+      const sep = '<span class="mv-sep">•</span>';
+      const inlineHtml = `<div class="mv-compact-lines">` +
+        (line1Parts.length ? `<div class="mv-compact-line">${line1Parts.join(sep)}</div>` : '') +
+        (line2Parts.length ? `<div class="mv-compact-line muted">${line2Parts.join(sep)}</div>` : '') +
+      `</div>`;
       if (inlineBody) inlineBody.innerHTML = inlineHtml;
       restoreDispAnchor();
       if (modalBody) modalBody.innerHTML = '<div class="kv-grid">' + entries.map(([k, v]) => {
