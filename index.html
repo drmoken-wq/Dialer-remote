@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v29-undo-label -->
+<!-- dialer-remote-v30-company-and-county-speak -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -1985,14 +1985,17 @@
 
             <!-- Row 3: County / Lot Size / APN chips (auto-hidden when empty) -->
             <div id="leadChipsRow" class="ulc-chips" style="display:none;">
-              <button id="leadCountyWrap" class="ulc-chip" onclick="copyField('county')" oncontextmenu="event.preventDefault(); speakField('county');" title="Click to copy County (Right-click to speak)">
-                <span id="leadCounty">—</span>
+              <button id="leadCountyWrap" class="ulc-chip" onclick="speakField('county')" oncontextmenu="event.preventDefault(); copyField('county');" title="Click to speak County (Right-click to copy)">
+                <span>🔊</span><span id="leadCounty">—</span>
               </button>
               <button id="leadSizeWrap" class="ulc-chip size" onclick="copyField('size')" title="Click to copy Lot Size">
                 <span id="leadSize">—</span>
               </button>
               <button id="leadApnWrap" class="ulc-chip apn" onclick="copyField('apn')" title="Click to copy APN">
                 <span>APN: </span><span id="leadApn">—</span>
+              </button>
+              <button id="leadCompanyWrap" class="ulc-chip" style="display:none;border-color:rgba(139,92,246,0.45);background:rgba(139,92,246,0.14);color:#c4b5fd;" onclick="copyField('companyName')" title="Click to copy Company Name">
+                <span>🏢 </span><span id="leadCompany">—</span>
               </button>
             </div>
 
@@ -3174,23 +3177,28 @@
         const countyVal = String(currentProfile.county || '').trim();
         const sizeVal = String(currentProfile.size || '').trim();
         const apnVal = String(currentProfile.apn || '').trim();
+        const companyVal = String(currentProfile.companyName || '').trim();
         const hasCounty = !!countyVal && countyVal !== '—' && countyVal !== '-';
         const hasSize = !!sizeVal && sizeVal !== '—' && sizeVal !== '-';
         const hasApn = !!apnVal && apnVal !== '—' && apnVal !== '-';
+        const hasCompany = !!companyVal && companyVal !== '—' && companyVal !== '-';
 
         const countyWrap = document.getElementById('leadCountyWrap');
         const sizeWrap = document.getElementById('leadSizeWrap');
         const apnWrap = document.getElementById('leadApnWrap');
+        const companyWrap = document.getElementById('leadCompanyWrap');
         const chipsRow = document.getElementById('leadChipsRow');
 
         if (countyWrap) countyWrap.style.display = hasCounty ? 'inline-flex' : 'none';
         if (sizeWrap) sizeWrap.style.display = hasSize ? 'inline-flex' : 'none';
         if (apnWrap) apnWrap.style.display = hasApn ? 'inline-flex' : 'none';
-        if (chipsRow) chipsRow.style.display = (hasCounty || hasSize || hasApn) ? 'flex' : 'none';
+        if (companyWrap) companyWrap.style.display = hasCompany ? 'inline-flex' : 'none';
+        if (chipsRow) chipsRow.style.display = (hasCounty || hasSize || hasApn || hasCompany) ? 'flex' : 'none';
 
         document.getElementById('leadCounty').textContent = hasCounty ? countyVal : '—';
         document.getElementById('leadSize').textContent = hasSize ? sizeVal : '—';
         document.getElementById('leadApn').textContent = hasApn ? apnVal : '—';
+        document.getElementById('leadCompany').textContent = hasCompany ? companyVal : '—';
 
         const extras = [currentProfile.campaign, currentProfile.timeZone ? 'TZ: ' + currentProfile.timeZone : '', currentProfile.notes].filter(Boolean).join(' • ');
         const extraWrap = document.getElementById('leadExtraWrap');
