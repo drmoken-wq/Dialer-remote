@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v27-colorful-fab-dispo -->
+<!-- dialer-remote-v28-undo-open-last -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -2170,7 +2170,7 @@
   <!-- UNDO NOTIFICATION -->
   <div id="dispUndoToast" class="disp-undo-toast" role="status" aria-live="polite">
     <span id="dispUndoText">Sent disposition</span>
-    <button id="dispUndoBtn" type="button" class="disp-undo-btn">Undo</button>
+    <button id="dispUndoBtn" type="button" class="disp-undo-btn">👤 Open Last</button>
   </div>
 
   <div id="toast" class="toast"></div>
@@ -2528,7 +2528,7 @@
       if (dispMenuState.undoTimer) clearTimeout(dispMenuState.undoTimer);
       dispMenuState.undoTimer = setTimeout(() => {
         el.classList.remove('show');
-      }, 3000);
+      }, 4500);
     }
 
     function hideUndoToast() {
@@ -2738,8 +2738,7 @@
       if (undoBtn) {
         undoBtn.addEventListener('click', () => {
           hideUndoToast();
-          // Honest limitation: ReadyMode remote bridge is one-way clickButton with no revert command
-          showToast('⚠️ Undo not supported by ReadyMode backend — change status manually on dialer');
+          openLastCallProfile();
         });
       }
 
