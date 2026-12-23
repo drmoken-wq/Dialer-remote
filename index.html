@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v22-unified-card -->
+<!-- dialer-remote-v23-no-cap-strip -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -1428,12 +1428,6 @@
       line-height: 1.35;
     }
     .ulc-strip-input::placeholder { color: var(--text-dim); }
-    .ulc-strip.cap-strip {
-      border-color: rgba(139, 92, 246, 0.48);
-      background: rgba(76, 29, 149, 0.22);
-      color: #f5f3ff;
-      cursor: pointer;
-    }
 
     /* ===== MOBILE OPTIMIZATION (< 960px) — BALANCED & EYE-FRIENDLY ===== */
     @media (max-width: 959px) {
@@ -1817,11 +1811,6 @@
               <span id="notesSyncState" style="font-size:11px;color:var(--text-dim);flex-shrink:0;">Ready</span>
             </div>
 
-            <!-- Row 5: Inline 1-line Captions preview (click to open full panel) -->
-            <div id="capStripRow" class="ulc-strip cap-strip" style="display:none;" onclick="toggleInlineCaptions()" title="Click to expand Live Captions">
-              <span style="flex-shrink:0;font-weight:700;color:#c4b5fd;">🎙️ Captions:</span>
-              <span id="capStripText" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</span>
-            </div>
           </div>
         </div>
 
@@ -2778,17 +2767,6 @@
       feed.innerHTML = finalsHtml + interimHtml;
       feed.scrollTop = feed.scrollHeight;
 
-      const capStripRow = document.getElementById('capStripRow');
-      const capStripText = document.getElementById('capStripText');
-      const latestTxt = (capInterimText || capFinalLines[capFinalLines.length - 1] || '').trim();
-      if (capStripRow && capStripText) {
-        if (latestTxt) {
-          capStripRow.style.display = 'flex';
-          capStripText.textContent = `"${latestTxt}"`;
-        } else {
-          capStripRow.style.display = 'none';
-        }
-      }
     }
 
 
