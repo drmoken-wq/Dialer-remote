@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v32-confirm-before-close -->
+<!-- dialer-remote-v33-media-discord-dedup -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -3877,10 +3877,20 @@
         showToast('Not connected to dialer');
         return;
       }
-      // Deduplicate rapid saveAudio / saveScreenshot / OPEN_LEAD sends (within 4 seconds)
-      if (action === 'saveAudio' || action === 'saveScreenshot' || action === 'OPEN_LEAD_URL' || action === 'OPEN_LEAD_FROM_LAPTOP_CLIPBOARD') {
+      // Deduplicate rapid actions to prevent double-execution over MQTT
+      const dedupMs = {
+        saveAudio: 4000,
+        saveScreenshot: 4000,
+        OPEN_LEAD_URL: 4000,
+        OPEN_LEAD_FROM_LAPTOP_CLIPBOARD: 4000,
+        toggleDiscord: 1200,
+        toggleMedia: 1200,
+        mediaPrev: 900,
+        mediaNext: 900
+      }[action] || 0;
+      if (dedupMs > 0) {
         const now = Date.now();
-        if (_cmdLastSent[action] && (now - _cmdLastSent[action]) < 4000) {
+        if (_cmdLastSent[action] && (now - _cmdLastSent[action]) < dedupMs) {
           return;
         }
         _cmdLastSent[action] = now;
