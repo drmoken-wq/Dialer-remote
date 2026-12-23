@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v24-no-dispo-suggestions -->
+<!-- dialer-remote-v25-floating-dispo -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -1312,6 +1312,290 @@
     }
     .ulc-strip-input::placeholder { color: var(--text-dim); }
 
+    /* ===== SMART FLOATING DISPOSITIONS MENU ===== */
+    .disp-trigger-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      width: 100%;
+    }
+    .disp-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .disp-trigger:hover,
+    .disp-trigger[aria-expanded="true"] {
+      background: var(--bg-card-hover);
+      border-color: rgba(96, 165, 250, 0.65);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    .disp-trigger:active {
+      transform: scale(0.98);
+    }
+    .disp-trigger-meta {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border);
+    }
+    .disp-trigger-caret {
+      font-size: 11px;
+      color: var(--text-muted);
+      transition: transform 0.15s ease;
+    }
+    .disp-trigger[aria-expanded="true"] .disp-trigger-caret {
+      transform: rotate(180deg);
+    }
+
+    .disp-float-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: rgba(2, 6, 23, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease;
+    }
+    .disp-float-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .disp-float-panel {
+      position: fixed;
+      z-index: 130;
+      width: min(430px, calc(100vw - 24px));
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+      padding: 12px;
+      opacity: 0;
+      transform: scale(0.96);
+      transform-origin: top left;
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    .disp-float-panel.open {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+    .disp-float-panel.is-mobile-sheet {
+      left: 10px !important;
+      right: 10px !important;
+      top: auto !important;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+      width: auto !important;
+      max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      transform-origin: bottom center;
+      padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .disp-float-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 0 2px;
+    }
+    .disp-float-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: var(--text-muted);
+    }
+    .disp-float-close {
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: rgba(30, 41, 59, 0.75);
+      color: var(--text-main);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .disp-float-close:hover {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+
+    .disp-float-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      max-height: calc(100dvh - 160px);
+      overflow-y: auto;
+    }
+    .disp-float-btn {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: 46px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      line-height: 1.2;
+      text-align: left;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, transform 0.1s ease;
+    }
+    .disp-float-btn .disp-lbl {
+      font-size: 12.5px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: #f8fafc;
+      pointer-events: none;
+    }
+    .disp-float-btn .kbd {
+      pointer-events: none;
+      flex-shrink: 0;
+    }
+    .disp-float-btn.is-hovered,
+    .disp-float-btn:hover,
+    .disp-float-btn:focus-visible {
+      background: var(--bg-card-hover);
+      border-color: rgba(148, 163, 184, 0.65);
+      outline: none;
+    }
+    .disp-float-btn.is-selected,
+    .disp-float-btn.is-drag-target {
+      border-color: #60a5fa !important;
+      background: #1e3a5f !important;
+      box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.55);
+      transform: scale(1.02);
+    }
+
+    .disp-confirm-bar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .disp-confirm-bar.show {
+      display: flex;
+    }
+    .disp-confirm-btn {
+      flex: 1;
+      min-height: 40px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      background: #059669;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .disp-confirm-btn:hover { background: #10b981; }
+    .disp-cancel-btn {
+      min-height: 40px;
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .disp-undo-toast {
+      position: fixed;
+      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      z-index: 220;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid rgba(96, 165, 250, 0.55);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .disp-undo-toast.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+    .disp-undo-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(251, 191, 36, 0.6);
+      background: rgba(245, 158, 11, 0.18);
+      color: #fde68a;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .disp-undo-btn:hover {
+      background: rgba(245, 158, 11, 0.32);
+    }
+
+    @media (max-width: 959px) {
+      .disp-trigger {
+        width: 100%;
+      }
+      .disp-float-grid {
+        gap: 8px;
+      }
+      .disp-float-btn {
+        min-height: 44px;
+        padding: 8px 10px;
+        font-size: 12px;
+      }
+      .disp-float-btn .disp-lbl {
+        font-size: 12px;
+      }
+    }
+
     /* ===== MOBILE OPTIMIZATION (< 960px) — BALANCED & EYE-FRIENDLY ===== */
     @media (max-width: 959px) {
       .workspace {
@@ -1600,12 +1884,21 @@
         </div>
       </div>
 
-      <div id="dispCard" class="disp-card" style="display:none;">
-        <div class="section-hdr">
-          <span class="section-title">Dispositions</span>
-          <span class="disp-hint-desktop" style="font-size:11px;color:var(--text-dim);">Click or use Hotkeys</span>
-        </div>
-        <div id="dispGrid" class="disp-grid"></div>
+      <div id="dispCard" class="disp-trigger-wrap" style="display:none;">
+        <button
+          id="dispTrigger"
+          type="button"
+          class="disp-trigger"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="dispFloatPanel"
+        >
+          <span>🏷️ Dispositions</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;">
+            <span class="disp-trigger-meta" id="dispCountBadge">12</span>
+            <span class="disp-trigger-caret">▼</span>
+          </span>
+        </button>
       </div>
     </section>
 
@@ -1834,15 +2127,40 @@
     </div>
   </div>
 
+  <!-- SMART FLOATING DISPOSITIONS PANEL -->
+  <div id="dispFloatBackdrop" class="disp-float-backdrop" aria-hidden="true"></div>
+  <div id="dispFloatPanel" class="disp-float-panel" role="menu" aria-label="Call Dispositions" aria-hidden="true">
+    <div class="disp-float-hdr">
+      <span class="disp-float-title" id="dispFloatHint">Select Disposition</span>
+      <button id="dispFloatClose" type="button" class="disp-float-close" aria-label="Close dispositions menu">✕ Cancel</button>
+    </div>
+    <div id="dispGrid" class="disp-float-grid"></div>
+    <div id="dispConfirmBar" class="disp-confirm-bar">
+      <button id="dispConfirmBtn" type="button" class="disp-confirm-btn">Confirm</button>
+      <button id="dispCancelBtn" type="button" class="disp-cancel-btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- UNDO NOTIFICATION -->
+  <div id="dispUndoToast" class="disp-undo-toast" role="status" aria-live="polite">
+    <span id="dispUndoText">Sent disposition</span>
+    <button id="dispUndoBtn" type="button" class="disp-undo-btn">Undo</button>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script>
     const params = new URLSearchParams(location.search);
     const room = (params.get('room') || '').trim();
-    const btnsRaw = params.get('btns') || 'Interested, Not interested, Voicemail, Callback, Not Available, Dead Call, Do Not Call, Wrong Number, Duplicate Lead, Unqualified Lead, Business Number, Foreign Language Speaker, Buyer Lead';
+    const EXCLUDED_DISPOSITIONS = new Set(['unqualified lead', 'submit lead']);
+    const DEFAULT_DISPOSITIONS = 'Interested, Not Interested, Voicemail, Callback, Not Available, Dead Call, Do Not Call, Wrong Number, Duplicate Lead, Business Number, Foreign Language Speaker, Buyer Lead';
+    const btnsRaw = params.get('btns') || DEFAULT_DISPOSITIONS;
     const stRaw = params.get('st') || 'Ready, Break, Meeting, Lead Submission, Tech Support, Auditing, EBS (Emergency)';
 
-    const dispositions = btnsRaw.split(',').map(s => s.trim()).filter(Boolean);
+    const dispositions = btnsRaw
+      .split(',')
+      .map(s => s.trim())
+      .filter(s => s && !EXCLUDED_DISPOSITIONS.has(s.toLowerCase()));
     const statuses = stRaw.split(',').map(s => s.trim()).filter(Boolean);
 
     document.getElementById('roomTag').textContent = 'ROOM: ' + (room || 'NONE');
@@ -2012,7 +2330,6 @@
       const l = label.toLowerCase();
       if (l.includes('interested') && !l.includes('not')) return { cls: 'c-green', ico: '🔥' };
       if (l.includes('buyer')) return { cls: 'c-green', ico: '🤝' };
-      if (l.includes('submit')) return { cls: 'c-green', ico: '✅' };
       if (l.includes('not interested')) return { cls: 'c-red', ico: '❌' };
       if (l.includes('dead')) return { cls: 'c-red', ico: '💀' };
       if (l.includes('do not call') || l === 'dnc') return { cls: 'c-red', ico: '🚫' };
@@ -2023,7 +2340,6 @@
       if (l.includes('business')) return { cls: 'c-purple', ico: '🏢' };
       if (l.includes('foreign')) return { cls: 'c-purple', ico: '🌐' };
       if (l.includes('duplicate')) return { cls: 'c-slate', ico: '📑' };
-      if (l.includes('unqualified')) return { cls: 'c-slate', ico: '⚠️' };
       return { cls: 'c-slate', ico: '🏷️' };
     }
 
@@ -2033,6 +2349,166 @@
       if (l.includes('break') || l.includes('meeting') || l.includes('lead')) return 'warn';
       if (l.includes('tech') || l.includes('ebs') || l.includes('emergency')) return 'danger';
       return 'neutral';
+    }
+
+    const dispMenuState = {
+      isOpen: false,
+      isDragging: false,
+      isTouchMode: false,
+      selectedIdx: -1,
+      dragTargetIdx: -1,
+      openTimer: null,
+      closeTimer: null,
+      undoTimer: null,
+      lastExecTs: 0,
+      lastExecutedLabel: ''
+    };
+
+    const DISP_CLOSE_DELAY_MS = 200;
+    const DISP_HOLD_MS = 260;
+
+    function isMobileViewport() {
+      return window.matchMedia('(max-width: 959px)').matches || (window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 1024);
+    }
+
+    function clearDispTimers() {
+      if (dispMenuState.openTimer) { clearTimeout(dispMenuState.openTimer); dispMenuState.openTimer = null; }
+      if (dispMenuState.closeTimer) { clearTimeout(dispMenuState.closeTimer); dispMenuState.closeTimer = null; }
+    }
+
+    function clearDispHighlights() {
+      document.querySelectorAll('.disp-float-btn').forEach(btn => {
+        btn.classList.remove('is-selected', 'is-drag-target', 'is-hovered');
+      });
+    }
+
+    function updateConfirmBar() {
+      const bar = document.getElementById('dispConfirmBar');
+      const confirmBtn = document.getElementById('dispConfirmBtn');
+      if (!bar || !confirmBtn) return;
+      if (dispMenuState.isTouchMode && !dispMenuState.isDragging && dispMenuState.selectedIdx >= 0 && dispositions[dispMenuState.selectedIdx]) {
+        confirmBtn.textContent = 'Confirm: ' + dispositions[dispMenuState.selectedIdx];
+        bar.classList.add('show');
+      } else {
+        bar.classList.remove('show');
+      }
+    }
+
+    function positionDispPanel() {
+      const trigger = document.getElementById('dispTrigger');
+      const panel = document.getElementById('dispFloatPanel');
+      if (!trigger || !panel) return;
+
+      if (isMobileViewport()) {
+        panel.classList.add('is-mobile-sheet');
+        panel.style.left = '';
+        panel.style.top = '';
+        return;
+      }
+
+      panel.classList.remove('is-mobile-sheet');
+      const tr = trigger.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const margin = 12;
+
+      const panelW = panel.offsetWidth || 420;
+      const panelH = panel.offsetHeight || 310;
+
+      let left = tr.left;
+      if (left + panelW > vw - margin) {
+        left = vw - panelW - margin;
+      }
+      if (left < margin) left = margin;
+
+      let top = tr.bottom + 8;
+      if (top + panelH > vh - margin) {
+        const aboveTop = tr.top - panelH - 8;
+        top = aboveTop >= margin ? aboveTop : Math.max(margin, vh - panelH - margin);
+      }
+
+      panel.style.left = Math.round(left) + 'px';
+      panel.style.top = Math.round(top) + 'px';
+    }
+
+    function openDispMenu(mode = 'mouse') {
+      const trigger = document.getElementById('dispTrigger');
+      const panel = document.getElementById('dispFloatPanel');
+      const backdrop = document.getElementById('dispFloatBackdrop');
+      const hint = document.getElementById('dispFloatHint');
+      if (!trigger || !panel) return;
+
+      clearDispTimers();
+      dispMenuState.isOpen = true;
+      dispMenuState.isTouchMode = (mode === 'touch');
+      dispMenuState.selectedIdx = -1;
+      dispMenuState.dragTargetIdx = -1;
+      clearDispHighlights();
+      updateConfirmBar();
+
+      if (hint) {
+        hint.textContent = dispMenuState.isTouchMode
+          ? (dispMenuState.isDragging ? 'Drag to option & release' : 'Tap option, then Confirm')
+          : 'Click to select disposition';
+      }
+
+      panel.classList.add('open');
+      panel.setAttribute('aria-hidden', 'false');
+      trigger.setAttribute('aria-expanded', 'true');
+      if (backdrop && dispMenuState.isTouchMode) {
+        backdrop.classList.add('open');
+        backdrop.setAttribute('aria-hidden', 'false');
+      }
+      positionDispPanel();
+    }
+
+    function closeDispMenu() {
+      const trigger = document.getElementById('dispTrigger');
+      const panel = document.getElementById('dispFloatPanel');
+      const backdrop = document.getElementById('dispFloatBackdrop');
+      clearDispTimers();
+      dispMenuState.isOpen = false;
+      dispMenuState.isDragging = false;
+      dispMenuState.selectedIdx = -1;
+      dispMenuState.dragTargetIdx = -1;
+      clearDispHighlights();
+      updateConfirmBar();
+      if (panel) {
+        panel.classList.remove('open');
+        panel.setAttribute('aria-hidden', 'true');
+      }
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+      if (backdrop) {
+        backdrop.classList.remove('open');
+        backdrop.setAttribute('aria-hidden', 'true');
+      }
+    }
+
+    function scheduleCloseDispMenu() {
+      if (dispMenuState.isDragging || dispMenuState.isTouchMode) return;
+      if (dispMenuState.closeTimer) clearTimeout(dispMenuState.closeTimer);
+      dispMenuState.closeTimer = setTimeout(() => {
+        closeDispMenu();
+      }, DISP_CLOSE_DELAY_MS);
+    }
+
+    function showUndoToast(label) {
+      const el = document.getElementById('dispUndoToast');
+      const txt = document.getElementById('dispUndoText');
+      if (!el || !txt) return;
+      dispMenuState.lastExecutedLabel = label;
+      txt.textContent = 'Sent: ' + label;
+      el.classList.add('show');
+      if (dispMenuState.undoTimer) clearTimeout(dispMenuState.undoTimer);
+      dispMenuState.undoTimer = setTimeout(() => {
+        el.classList.remove('show');
+      }, 3000);
+    }
+
+    function hideUndoToast() {
+      const el = document.getElementById('dispUndoToast');
+      if (dispMenuState.undoTimer) { clearTimeout(dispMenuState.undoTimer); dispMenuState.undoTimer = null; }
+      if (el) el.classList.remove('show');
     }
 
     function renderButtons() {
@@ -2047,20 +2523,202 @@
         stWrap.appendChild(b);
       });
 
+      const badge = document.getElementById('dispCountBadge');
+      if (badge) badge.textContent = String(dispositions.length);
+
       const dWrap = document.getElementById('dispGrid');
+      if (!dWrap) return;
       dWrap.innerHTML = '';
       dispositions.forEach((lbl, idx) => {
         const meta = getDispMeta(lbl);
         const hkId = idx < 10 ? ('disp' + idx) : '';
         const b = document.createElement('button');
-        b.className = 'disp-btn ' + meta.cls;
-        b.dataset.idx = idx;
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.className = 'disp-float-btn ' + meta.cls;
+        b.dataset.idx = String(idx);
+        b.dataset.dispIdx = String(idx);
         b.innerHTML = `
-          ${hkId ? `<div class="disp-top"><span class="kbd" data-hk="${hkId}">${escapeHtml(formatCombo(hotkeyMap[hkId] || ''))}</span></div>` : ''}
-          <div class="disp-lbl">${escapeHtml(lbl)}</div>
+          <span class="disp-lbl">${escapeHtml(lbl)}</span>
+          ${hkId ? `<span class="kbd" data-hk="${hkId}">${escapeHtml(formatCombo(hotkeyMap[hkId] || ''))}</span>` : ''}
         `;
-        b.onclick = () => triggerDisposition(lbl, b);
+
+        b.addEventListener('pointerenter', (e) => {
+          if (e.pointerType === 'mouse' && !dispMenuState.isDragging) {
+            clearDispHighlights();
+            b.classList.add('is-hovered');
+          }
+        });
+        b.addEventListener('pointerleave', (e) => {
+          if (e.pointerType === 'mouse') {
+            b.classList.remove('is-hovered');
+          }
+        });
+
+        b.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (dispMenuState.isDragging) return;
+          if (dispMenuState.isTouchMode) {
+            // Mobile Method A: Tap once to select/highlight, require explicit Confirm tap
+            clearDispHighlights();
+            dispMenuState.selectedIdx = idx;
+            b.classList.add('is-selected');
+            updateConfirmBar();
+            return;
+          }
+          // Desktop: intentional click executes exactly once and closes menu
+          triggerDisposition(lbl, b);
+          closeDispMenu();
+        });
+
         dWrap.appendChild(b);
+      });
+    }
+
+    function bindFloatingDispEvents() {
+      const trigger = document.getElementById('dispTrigger');
+      const panel = document.getElementById('dispFloatPanel');
+      const backdrop = document.getElementById('dispFloatBackdrop');
+      const closeBtn = document.getElementById('dispFloatClose');
+      const confirmBtn = document.getElementById('dispConfirmBtn');
+      const cancelBtn = document.getElementById('dispCancelBtn');
+      const undoBtn = document.getElementById('dispUndoBtn');
+      if (!trigger || !panel || trigger.dataset.bound === '1') return;
+      trigger.dataset.bound = '1';
+
+      // Desktop hover open/keep-open/delayed-close
+      trigger.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'mouse') openDispMenu('mouse');
+      });
+      trigger.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse') scheduleCloseDispMenu();
+      });
+      panel.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'mouse' && dispMenuState.closeTimer) {
+          clearTimeout(dispMenuState.closeTimer);
+          dispMenuState.closeTimer = null;
+        }
+      });
+      panel.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse') scheduleCloseDispMenu();
+      });
+
+      // Touch & Pointer interaction (Tap to open, or Press-and-Hold + Drag to select)
+      let pointerDownActive = false;
+      let holdOpened = false;
+
+      trigger.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse') return;
+        e.preventDefault();
+        pointerDownActive = true;
+        holdOpened = false;
+        dispMenuState.isTouchMode = true;
+        if (trigger.setPointerCapture) {
+          try { trigger.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        dispMenuState.openTimer = setTimeout(() => {
+          if (!pointerDownActive) return;
+          holdOpened = true;
+          dispMenuState.isDragging = true;
+          openDispMenu('touch');
+        }, DISP_HOLD_MS);
+      });
+
+      trigger.addEventListener('pointermove', (e) => {
+        if (!pointerDownActive || !dispMenuState.isDragging || e.pointerType === 'mouse') return;
+        e.preventDefault();
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const btn = el && el.closest ? el.closest('.disp-float-btn') : null;
+        clearDispHighlights();
+        if (btn && panel.contains(btn)) {
+          btn.classList.add('is-drag-target');
+          dispMenuState.dragTargetIdx = parseInt(btn.dataset.dispIdx, 10);
+        } else {
+          dispMenuState.dragTargetIdx = -1;
+        }
+      });
+
+      trigger.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'mouse') return;
+        pointerDownActive = false;
+        if (dispMenuState.openTimer) {
+          clearTimeout(dispMenuState.openTimer);
+          dispMenuState.openTimer = null;
+        }
+        if (holdOpened && dispMenuState.isDragging) {
+          const targetIdx = dispMenuState.dragTargetIdx;
+          dispMenuState.isDragging = false;
+          if (targetIdx >= 0 && dispositions[targetIdx]) {
+            const btn = document.querySelector(`.disp-float-btn[data-disp-idx="${targetIdx}"]`);
+            triggerDisposition(dispositions[targetIdx], btn);
+          }
+          closeDispMenu();
+        } else {
+          // Simple tap toggles open/close
+          if (dispMenuState.isOpen) closeDispMenu();
+          else openDispMenu('touch');
+        }
+        holdOpened = false;
+      });
+
+      trigger.addEventListener('pointercancel', () => {
+        pointerDownActive = false;
+        holdOpened = false;
+        if (dispMenuState.openTimer) {
+          clearTimeout(dispMenuState.openTimer);
+          dispMenuState.openTimer = null;
+        }
+        if (dispMenuState.isDragging) {
+          dispMenuState.isDragging = false;
+          dispMenuState.dragTargetIdx = -1;
+          clearDispHighlights();
+        }
+      });
+
+      // Desktop click on trigger toggles menu for accessibility
+      trigger.addEventListener('click', (e) => {
+        if (e.pointerType === 'touch') return;
+        if (dispMenuState.isOpen && dispMenuState.isTouchMode) closeDispMenu();
+        else if (!dispMenuState.isOpen) openDispMenu('mouse');
+      });
+
+      // Keyboard navigation on trigger & panel
+      trigger.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (dispMenuState.isOpen) closeDispMenu();
+          else openDispMenu('mouse');
+        } else if (e.key === 'Escape') {
+          closeDispMenu();
+        }
+      });
+
+      if (closeBtn) closeBtn.addEventListener('click', closeDispMenu);
+      if (cancelBtn) cancelBtn.addEventListener('click', closeDispMenu);
+      if (backdrop) backdrop.addEventListener('click', closeDispMenu);
+
+      if (confirmBtn) {
+        confirmBtn.addEventListener('click', () => {
+          const idx = dispMenuState.selectedIdx;
+          if (idx >= 0 && dispositions[idx]) {
+            const btn = document.querySelector(`.disp-float-btn[data-disp-idx="${idx}"]`);
+            triggerDisposition(dispositions[idx], btn);
+          }
+          closeDispMenu();
+        });
+      }
+
+      if (undoBtn) {
+        undoBtn.addEventListener('click', () => {
+          hideUndoToast();
+          // Honest limitation: ReadyMode remote bridge is one-way clickButton with no revert command
+          showToast('⚠️ Undo not supported by ReadyMode backend — change status manually on dialer');
+        });
+      }
+
+      window.addEventListener('resize', () => {
+        if (dispMenuState.isOpen) positionDispPanel();
       });
     }
 
@@ -2094,8 +2752,12 @@
     }
 
     function triggerDisposition(lbl, btnEl) {
+      const now = Date.now();
+      if (now - dispMenuState.lastExecTs < 350) return; // Prevent duplicate execution
+      dispMenuState.lastExecTs = now;
+
       const l = String(lbl || '').toLowerCase();
-      const isLeadDisp = (l.includes('interested') && !l.includes('not')) || l.includes('buyer') || l.includes('submit');
+      const isLeadDisp = (l.includes('interested') && !l.includes('not')) || l.includes('buyer');
       if (btnEl) {
         if (isLeadDisp) {
           spawnLeadFire(btnEl);
@@ -2106,6 +2768,7 @@
       }
       if (btnEl && typeof btnEl.blur === 'function') btnEl.blur();
       sendCmd('clickButton', lbl);
+      showUndoToast(lbl);
     }
 
     // ===== STATUS TIMER + INTERMITTENT ALARM (LEAD SUBMISSION / MEETING / BREAK) =====
@@ -2582,7 +3245,6 @@
       { label: '📵 Wrong Number', val: 'Wrong Number' },
       { label: '🏢 Business Number', val: 'Business Number' },
       { label: '🌐 Foreign Language', val: 'Foreign Language Speaker' },
-      { label: '⚠️ Unqualified', val: 'Unqualified Lead' },
       { label: '📑 Duplicate', val: 'Duplicate Lead' },
       { label: '📝 Not logged', val: 'Not logged' }
     ];
@@ -3125,7 +3787,7 @@
         return;
       }
 
-      if (e.key === 'Escape') { closeModals(); return; }
+      if (e.key === 'Escape') { closeDispMenu(); closeModals(); return; }
       if (!hotkeysEnabled) return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
 
@@ -3151,7 +3813,7 @@
         if (!hasLead) return;
         const idx = parseInt(matched.slice(4), 10);
         if (dispositions[idx]) {
-          const btnEl = document.querySelector(`.disp-btn[data-idx="${idx}"]`);
+          const btnEl = document.querySelector(`.disp-float-btn[data-idx="${idx}"]`);
           triggerDisposition(dispositions[idx], btnEl);
         }
       }
@@ -3280,6 +3942,7 @@
 
     applyHotkeyUI();
     renderButtons();
+    bindFloatingDispEvents();
     renderLogFilters();
     connectMqtt();
   </script>
