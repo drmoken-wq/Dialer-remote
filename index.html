@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v21-comfortable -->
+<!-- dialer-remote-v22-unified-card -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -1289,6 +1289,152 @@
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+    /* ===== UNIFIED LEAD INFO CARD (IMAGE STYLE, COMFORTABLE READABLE FONTS) ===== */
+    .unified-lead-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ulc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ulc-row.sep {
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ulc-main-text {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+    .ulc-name {
+      font-size: 18px;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.25;
+    }
+    .ulc-dot {
+      color: var(--text-dim);
+      font-weight: 800;
+    }
+    .ulc-phone {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 16px;
+      font-weight: 700;
+      color: #60a5fa;
+      line-height: 1.25;
+    }
+    .ulc-addr {
+      font-size: 15px;
+      font-weight: 600;
+      color: #f1f5f9;
+      line-height: 1.3;
+    }
+    .ulc-icons {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .ulc-ico-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 30px;
+      height: 30px;
+      padding: 0 7px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: rgba(30, 41, 59, 0.72);
+      color: #cbd5e1;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .ulc-ico-btn:hover { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .ulc-ico-btn:active { transform: scale(0.94); }
+    .ulc-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+    .ulc-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: rgba(15, 23, 42, 0.75);
+      color: #e2e8f0;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ulc-chip:hover { border-color: #60a5fa; }
+    .ulc-chip.size {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
+    }
+    .ulc-chip.apn {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #cbd5e1;
+    }
+    .ulc-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: rgba(15, 23, 42, 0.65);
+      font-size: 13.5px;
+      color: #f1f5f9;
+      line-height: 1.35;
+    }
+    .ulc-strip.mv-strip {
+      border-color: rgba(59, 130, 246, 0.38);
+      background: rgba(15, 23, 42, 0.85);
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+    }
+    .ulc-strip.notes-strip {
+      align-items: flex-start;
+    }
+    .ulc-strip-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.35;
+    }
+    .ulc-strip-input::placeholder { color: var(--text-dim); }
+    .ulc-strip.cap-strip {
+      border-color: rgba(139, 92, 246, 0.48);
+      background: rgba(76, 29, 149, 0.22);
+      color: #f5f3ff;
+      cursor: pointer;
+    }
+
     /* ===== MOBILE OPTIMIZATION (< 960px) — BALANCED & EYE-FRIENDLY ===== */
     @media (max-width: 959px) {
       .workspace {
@@ -1617,82 +1763,65 @@
           <div id="aiReasonBar" style="display:none;margin-top:7px;padding:6px 10px;border-radius:7px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);font-size:11.5px;color:#6ee7b7;font-weight:700;"></div>
         </div>
 
-        <!-- ACTIVE LEAD VIEW -->
+        <!-- ACTIVE LEAD VIEW (Unified Clean Layout) -->
         <div id="leadView" class="lead-hero" style="display:none;">
-          <div class="info-block">
-            <div class="info-hdr">
-              <span class="field-lbl">Lead Name</span>
-              <div class="field-actions">
-                <button class="act-chip" onclick="speakField('name')" title="Speak Name (S)">🔊 Speak <span class="kbd" data-hk="speakName">S</span></button>
-                <button class="act-chip" onclick="copyField('name')">📋 Copy</button>
+          <div class="unified-lead-card">
+            <!-- Row 1: Name • Phone + Speak/Copy -->
+            <div class="ulc-row sep">
+              <div class="ulc-main-text">
+                <span id="leadName" class="ulc-name">—</span>
+                <span class="ulc-dot">•</span>
+                <span id="leadPhone" class="ulc-phone">—</span>
+              </div>
+              <div class="ulc-icons">
+                <button class="ulc-ico-btn" onclick="speakField('name')" title="Speak Name (S)">🔊</button>
+                <button class="ulc-ico-btn" onclick="copyField('phone')" title="Copy Phone">📋</button>
               </div>
             </div>
-            <div id="leadName" class="lead-name-val">—</div>
-          </div>
 
-          <div class="info-block">
-            <div class="info-hdr">
-              <span class="field-lbl">Phone Number</span>
-              <div class="field-actions">
-                <button class="act-chip" onclick="copyField('phone')">📋 Copy</button>
+            <!-- Row 2: Address + Speak/Copy/Lookup -->
+            <div class="ulc-row">
+              <div class="ulc-main-text">
+                <span style="color:#94a3b8;font-size:15px;">📍</span>
+                <span id="leadAddress" class="ulc-addr">—</span>
+              </div>
+              <div class="ulc-icons">
+                <button class="ulc-ico-btn" onclick="speakField('address')" title="Speak Address (A)">🔊</button>
+                <button class="ulc-ico-btn" onclick="copyField('address')" title="Copy Address">📋</button>
+                <button class="ulc-ico-btn" onclick="lookupAddress()" title="Search Address on Google">🔍</button>
               </div>
             </div>
-            <div id="leadPhone" class="info-val phone">—</div>
-          </div>
 
-          <div class="info-block">
-            <div class="info-hdr">
-              <span class="field-lbl">Property Address</span>
-              <div class="field-actions">
-                <button class="act-chip" onclick="speakField('address')" title="Speak Address (A)">🔊 Speak <span class="kbd" data-hk="speakAddress">A</span></button>
-                <button class="act-chip" onclick="copyField('address')">📋 Copy</button>
-                <button class="act-chip" onclick="lookupAddress()" title="Search Address on Google">🔍 Lookup</button>
-              </div>
+            <!-- Row 3: County / Lot Size / APN chips (auto-hidden when empty) -->
+            <div id="leadChipsRow" class="ulc-chips" style="display:none;">
+              <button id="leadCountyWrap" class="ulc-chip" onclick="copyField('county')" oncontextmenu="event.preventDefault(); speakField('county');" title="Click to copy County (Right-click to speak)">
+                <span id="leadCounty">—</span>
+              </button>
+              <button id="leadSizeWrap" class="ulc-chip size" onclick="copyField('size')" title="Click to copy Lot Size">
+                <span id="leadSize">—</span>
+              </button>
+              <button id="leadApnWrap" class="ulc-chip apn" onclick="copyField('apn')" title="Click to copy APN">
+                <span>APN: </span><span id="leadApn">—</span>
+              </button>
             </div>
-            <div id="leadAddress" class="info-val">—</div>
-          </div>
 
-          <div id="leadCountySizeGrid" class="info-grid-2">
-            <div id="leadCountyWrap" class="info-block">
-              <div class="info-hdr">
-                <span class="field-lbl">County</span>
-                <div class="field-actions">
-                  <button class="act-chip" onclick="speakField('county')" title="Speak County (C)">🔊 <span class="kbd" data-hk="speakCounty">C</span></button>
-                  <button class="act-chip" onclick="copyField('county')" title="Copy County">📋</button>
-                </div>
-              </div>
-              <div id="leadCounty" class="info-val">—</div>
+            <!-- Hidden campaign/extra line (shown only if present) -->
+            <div id="leadExtraWrap" class="ulc-strip" style="display:none;font-size:12.5px;color:var(--text-muted);padding:6px 10px;">
+              <span id="leadExtra">—</span>
             </div>
-            <div id="leadSizeWrap" class="info-block">
-              <div class="info-hdr">
-                <span class="field-lbl">Lot Size</span>
-                <button class="act-chip" onclick="copyField('size')" title="Copy Size">📋</button>
-              </div>
-              <div id="leadSize" class="info-val highlight">—</div>
-            </div>
-          </div>
 
-          <div id="leadApnWrap" class="info-block" style="display:none;">
-            <div class="info-hdr">
-              <span class="field-lbl">APN / Parcel</span>
-              <button class="act-chip" onclick="copyField('apn')">📋 Copy</button>
+            <!-- Row 4: Inline Notes Strip -->
+            <div class="ulc-strip notes-strip">
+              <span style="flex-shrink:0;font-weight:700;color:#cbd5e1;">📝 Notes:</span>
+              <input id="callNotesInput" class="ulc-strip-input" type="text" placeholder="Enter your notes here..." oninput="onCallNotesInput(this.value)" />
+              <span id="notesSyncState" style="font-size:11px;color:var(--text-dim);flex-shrink:0;">Ready</span>
             </div>
-            <div id="leadApn" class="info-val mono">—</div>
-          </div>
 
-          <div id="leadExtraWrap" class="info-block" style="display:none;">
-            <div class="info-hdr">
-              <span class="field-lbl">Campaign / Details</span>
+            <!-- Row 5: Inline 1-line Captions preview (click to open full panel) -->
+            <div id="capStripRow" class="ulc-strip cap-strip" style="display:none;" onclick="toggleInlineCaptions()" title="Click to expand Live Captions">
+              <span style="flex-shrink:0;font-weight:700;color:#c4b5fd;">🎙️ Captions:</span>
+              <span id="capStripText" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</span>
             </div>
-            <div id="leadExtra" class="info-val" style="font-size:13.5px;color:var(--text-muted);">—</div>
-          </div>
-
-          <div class="info-block">
-            <div class="info-hdr">
-              <span class="field-lbl">📝 Call Notes (Live Sync)</span>
-              <span id="notesSyncState" style="font-size:10.5px;color:var(--text-dim);">Ready</span>
-            </div>
-            <textarea id="callNotesInput" class="notes-textarea" placeholder="Enter your notes here..." oninput="onCallNotesInput(this.value)"></textarea>
           </div>
         </div>
 
@@ -2648,6 +2777,18 @@
       const interimHtml = capInterimText ? `<div class="cap-interim">${escapeHtml(capInterimText)}</div>` : '';
       feed.innerHTML = finalsHtml + interimHtml;
       feed.scrollTop = feed.scrollHeight;
+
+      const capStripRow = document.getElementById('capStripRow');
+      const capStripText = document.getElementById('capStripText');
+      const latestTxt = (capInterimText || capFinalLines[capFinalLines.length - 1] || '').trim();
+      if (capStripRow && capStripText) {
+        if (latestTxt) {
+          capStripRow.style.display = 'flex';
+          capStripText.textContent = `"${latestTxt}"`;
+        } else {
+          capStripRow.style.display = 'none';
+        }
+      }
     }
 
 
@@ -3906,33 +4047,24 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
         document.getElementById('leadAddress').textContent = fullAddr || '—';
         const countyVal = String(currentProfile.county || '').trim();
         const sizeVal = String(currentProfile.size || '').trim();
+        const apnVal = String(currentProfile.apn || '').trim();
         const hasCounty = !!countyVal && countyVal !== '—' && countyVal !== '-';
         const hasSize = !!sizeVal && sizeVal !== '—' && sizeVal !== '-';
+        const hasApn = !!apnVal && apnVal !== '—' && apnVal !== '-';
 
         const countyWrap = document.getElementById('leadCountyWrap');
         const sizeWrap = document.getElementById('leadSizeWrap');
-        const csGrid = document.getElementById('leadCountySizeGrid');
-
-        if (countyWrap) countyWrap.style.display = hasCounty ? 'block' : 'none';
-        if (sizeWrap) sizeWrap.style.display = hasSize ? 'block' : 'none';
-        if (csGrid) {
-          if (!hasCounty && !hasSize) {
-            csGrid.style.display = 'none';
-          } else {
-            csGrid.style.display = 'grid';
-            csGrid.style.gridTemplateColumns = (hasCounty && hasSize) ? '1fr 1fr' : '1fr';
-          }
-        }
-        document.getElementById('leadCounty').textContent = countyVal || '—';
-        document.getElementById('leadSize').textContent = sizeVal || '—';
-
         const apnWrap = document.getElementById('leadApnWrap');
-        if (currentProfile.apn) {
-          apnWrap.style.display = 'block';
-          document.getElementById('leadApn').textContent = currentProfile.apn;
-        } else {
-          apnWrap.style.display = 'none';
-        }
+        const chipsRow = document.getElementById('leadChipsRow');
+
+        if (countyWrap) countyWrap.style.display = hasCounty ? 'inline-flex' : 'none';
+        if (sizeWrap) sizeWrap.style.display = hasSize ? 'inline-flex' : 'none';
+        if (apnWrap) apnWrap.style.display = hasApn ? 'inline-flex' : 'none';
+        if (chipsRow) chipsRow.style.display = (hasCounty || hasSize || hasApn) ? 'flex' : 'none';
+
+        document.getElementById('leadCounty').textContent = hasCounty ? countyVal : '—';
+        document.getElementById('leadSize').textContent = hasSize ? sizeVal : '—';
+        document.getElementById('leadApn').textContent = hasApn ? apnVal : '—';
 
         const extras = [currentProfile.campaign, currentProfile.timeZone ? 'TZ: ' + currentProfile.timeZone : '', currentProfile.notes].filter(Boolean).join(' • ');
         const extraWrap = document.getElementById('leadExtraWrap');
