@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v19-compact-mv -->
+<!-- dialer-remote-v20-mv-clear -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -984,26 +984,35 @@
     .mv-compact-lines {
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      margin-top: 2px;
-      font-size: 12.5px;
-      line-height: 1.35;
-      color: var(--text-main);
+      gap: 5px;
+      margin-top: 3px;
+      font-size: 13px;
+      line-height: 1.4;
+      color: #f8fafc;
     }
     .mv-compact-line {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 6px;
+      font-weight: 700;
+      color: #f1f5f9;
     }
-    .mv-compact-line.muted {
-      font-size: 11.5px;
-      color: var(--text-muted);
+    .mv-compact-line.sub {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #e2e8f0;
     }
     .mv-val-hl { color: #34d399; font-weight: 800; }
     .mv-val-15 { color: #93c5fd; font-weight: 800; }
-    .mv-sep { color: var(--text-dim); }
-    .mv-link-inline { color: #60a5fa; text-decoration: underline; font-weight: 700; }
+    .mv-sep { color: #64748b; font-weight: 700; }
+    .mv-link-inline {
+      color: #60a5fa;
+      text-decoration: underline;
+      font-weight: 700;
+      font-size: 12px;
+      word-break: break-all;
+    }
 
     .waiting-state {
       flex: 1;
@@ -4337,27 +4346,28 @@ Respond ONLY with valid JSON: {"disposition": "<exact name or null>", "confidenc
       const mvLinkTxt = cleanMvVal(mv.linkText) || 'Link';
 
       const line1Parts = [];
-      if (mvAddr) line1Parts.push(`<span style="font-weight:700;color:#fff;">${escapeHtml(mvAddr)}</span>`);
+      if (mvBeds || mvBaths) {
+        const bb = [mvBeds ? `${mvBeds} bd` : '', mvBaths ? `${mvBaths} ba` : ''].filter(Boolean).join(' / ');
+        line1Parts.push(`<span style="color:#fff;font-weight:800;">${escapeHtml(bb)}</span>`);
+      }
+      if (mvSqft) line1Parts.push(`<span style="color:#fff;font-weight:800;">${escapeHtml(mvSqft)}</span>`);
       if (mvVal) line1Parts.push(`<span class="mv-val-hl">${escapeHtml(mvVal)}</span>`);
       if (mv15) line1Parts.push(`<span class="mv-val-15">1.5x: ${escapeHtml(mv15)}</span>`);
-      if (mvLinkUrl && /^https?:\/\//i.test(mvLinkUrl)) {
-        line1Parts.push(`<a class="mv-link-inline" href="${escapeHtml(mvLinkUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(mvLinkTxt)} ↗</a>`);
-      }
 
       const line2Parts = [];
       if (mvStatus) line2Parts.push(`<span>${escapeHtml(mvStatus)}</span>`);
-      if (mvBeds || mvBaths) {
-        const bb = [mvBeds ? `${mvBeds} bd` : '', mvBaths ? `${mvBaths} ba` : ''].filter(Boolean).join(' / ');
-        line2Parts.push(`<span>${escapeHtml(bb)}</span>`);
-      }
-      if (mvSqft) line2Parts.push(`<span>${escapeHtml(mvSqft)}</span>`);
       if (mvYear) line2Parts.push(`<span>Built ${escapeHtml(mvYear)}</span>`);
       if (mvType) line2Parts.push(`<span>${escapeHtml(mvType)}</span>`);
+
+      const linkLine = (mvLinkUrl && /^https?:\/\//i.test(mvLinkUrl))
+        ? `<div class="mv-compact-line sub"><a class="mv-link-inline" href="${escapeHtml(mvLinkUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(mvLinkUrl)} ↗</a></div>`
+        : '';
 
       const sep = '<span class="mv-sep">•</span>';
       const inlineHtml = `<div class="mv-compact-lines">` +
         (line1Parts.length ? `<div class="mv-compact-line">${line1Parts.join(sep)}</div>` : '') +
-        (line2Parts.length ? `<div class="mv-compact-line muted">${line2Parts.join(sep)}</div>` : '') +
+        (line2Parts.length ? `<div class="mv-compact-line sub">${line2Parts.join(sep)}</div>` : '') +
+        linkLine +
       `</div>`;
       if (inlineBody) inlineBody.innerHTML = inlineHtml;
       restoreDispAnchor();
