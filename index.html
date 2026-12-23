@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v25-floating-dispo -->
+<!-- dialer-remote-v27-colorful-fab-dispo -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -1312,58 +1312,72 @@
     }
     .ulc-strip-input::placeholder { color: var(--text-dim); }
 
-    /* ===== SMART FLOATING DISPOSITIONS MENU ===== */
+    /* ===== SMART FLOATING DISPOSITIONS MENU (COMPACT FAB ICON) ===== */
     .disp-trigger-wrap {
+      position: fixed;
+      right: 16px;
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      z-index: 90;
       display: flex;
       align-items: center;
-      justify-content: flex-start;
-      width: 100%;
+      justify-content: center;
+      width: auto;
+      pointer-events: none;
     }
     .disp-trigger {
+      position: relative;
+      pointer-events: auto;
       display: inline-flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      min-height: 44px;
-      padding: 10px 16px;
-      border-radius: var(--radius-md);
-      border: 1px solid var(--border-strong);
-      background: var(--bg-panel);
+      justify-content: center;
+      width: 52px;
+      height: 52px;
+      padding: 0;
+      border-radius: 999px;
+      border: 1px solid rgba(96, 165, 250, 0.55);
+      background: linear-gradient(135deg, #1d4ed8 0%, #101726 100%);
       color: var(--text-main);
       font-family: inherit;
-      font-size: 13.5px;
+      font-size: 21px;
       font-weight: 700;
       cursor: pointer;
       user-select: none;
       -webkit-user-select: none;
       touch-action: none;
-      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(59, 130, 246, 0.25);
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .disp-trigger:hover,
     .disp-trigger[aria-expanded="true"] {
-      background: var(--bg-card-hover);
-      border-color: rgba(96, 165, 250, 0.65);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      background: linear-gradient(135deg, #2563eb 0%, #1c2842 100%);
+      border-color: rgba(147, 197, 253, 0.85);
+      box-shadow: 0 10px 28px rgba(37, 99, 235, 0.45);
+      transform: translateY(-2px);
     }
     .disp-trigger:active {
-      transform: scale(0.98);
+      transform: scale(0.93);
     }
     .disp-trigger-meta {
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--text-muted);
-      padding: 2px 7px;
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 800;
+      color: #fff;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid var(--border);
+      background: #2563eb;
+      border: 1.5px solid var(--bg-base);
+      line-height: 1;
     }
+    .disp-trigger-label,
     .disp-trigger-caret {
-      font-size: 11px;
-      color: var(--text-muted);
-      transition: transform 0.15s ease;
-    }
-    .disp-trigger[aria-expanded="true"] .disp-trigger-caret {
-      transform: rotate(180deg);
+      display: none;
     }
 
     .disp-float-backdrop {
@@ -1485,13 +1499,25 @@
       pointer-events: none;
       flex-shrink: 0;
     }
+    /* Restore colorful left-accent gradient cards inside the floating dispositions menu */
+    .disp-float-btn.c-green  { border-left: 4px solid var(--green); background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, var(--bg-card) 75%); }
+    .disp-float-btn.c-red    { border-left: 4px solid var(--red); background: linear-gradient(135deg, rgba(239, 68, 68, 0.16) 0%, var(--bg-card) 75%); }
+    .disp-float-btn.c-amber  { border-left: 4px solid var(--amber); background: linear-gradient(135deg, rgba(245, 158, 11, 0.17) 0%, var(--bg-card) 75%); }
+    .disp-float-btn.c-purple { border-left: 4px solid var(--purple); background: linear-gradient(135deg, rgba(139, 92, 246, 0.18) 0%, var(--bg-card) 75%); }
+    .disp-float-btn.c-slate  { border-left: 4px solid var(--slate); background: linear-gradient(135deg, rgba(100, 116, 139, 0.18) 0%, var(--bg-card) 75%); }
+
     .disp-float-btn.is-hovered,
     .disp-float-btn:hover,
     .disp-float-btn:focus-visible {
-      background: var(--bg-card-hover);
+      filter: brightness(1.12);
       border-color: rgba(148, 163, 184, 0.65);
       outline: none;
     }
+    .disp-float-btn.c-green:hover, .disp-float-btn.c-green.is-hovered   { border-color: var(--green); background: linear-gradient(135deg, rgba(16, 185, 129, 0.28) 0%, var(--bg-card-hover) 75%); }
+    .disp-float-btn.c-red:hover, .disp-float-btn.c-red.is-hovered       { border-color: var(--red); background: linear-gradient(135deg, rgba(239, 68, 68, 0.26) 0%, var(--bg-card-hover) 75%); }
+    .disp-float-btn.c-amber:hover, .disp-float-btn.c-amber.is-hovered   { border-color: var(--amber); background: linear-gradient(135deg, rgba(245, 158, 11, 0.27) 0%, var(--bg-card-hover) 75%); }
+    .disp-float-btn.c-purple:hover, .disp-float-btn.c-purple.is-hovered { border-color: var(--purple); background: linear-gradient(135deg, rgba(139, 92, 246, 0.28) 0%, var(--bg-card-hover) 75%); }
+    .disp-float-btn.c-slate:hover, .disp-float-btn.c-slate.is-hovered   { border-color: #94a3b8; background: linear-gradient(135deg, rgba(100, 116, 139, 0.28) 0%, var(--bg-card-hover) 75%); }
     .disp-float-btn.is-selected,
     .disp-float-btn.is-drag-target {
       border-color: #60a5fa !important;
@@ -1581,7 +1607,8 @@
 
     @media (max-width: 959px) {
       .disp-trigger {
-        width: 100%;
+        width: 52px;
+        height: 52px;
       }
       .disp-float-grid {
         gap: 8px;
@@ -1889,15 +1916,14 @@
           id="dispTrigger"
           type="button"
           class="disp-trigger"
+          title="Dispositions"
+          aria-label="Dispositions"
           aria-haspopup="menu"
           aria-expanded="false"
           aria-controls="dispFloatPanel"
         >
-          <span>🏷️ Dispositions</span>
-          <span style="display:inline-flex;align-items:center;gap:6px;">
-            <span class="disp-trigger-meta" id="dispCountBadge">12</span>
-            <span class="disp-trigger-caret">▼</span>
-          </span>
+          <span aria-hidden="true">🏷️</span>
+          <span class="disp-trigger-meta" id="dispCountBadge">12</span>
         </button>
       </div>
     </section>
