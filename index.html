@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v36-all-fixed -->
+<!-- dialer-remote-v37-configurable-mv-wait -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -2220,6 +2220,12 @@
           <div class="set-hint">Uses Deepgram <code>nova-2-phonecall</code> streaming on your PC's ReadyMode tab with minimal CPU usage.</div>
         </div>
 
+        <div class="set-field">
+          <label class="set-label" for="setMvWaitSec">⏳ Save All — MV Wait Time (seconds)</label>
+          <input id="setMvWaitSec" class="set-input" type="number" min="2" max="60" step="0.5" placeholder="7" />
+          <div class="set-hint">How many seconds <b>Save All</b> waits for the Raven Market Value tool to load before syncing and taking the screenshot.</div>
+        </div>
+
       </div>
     </div>
   </div>
@@ -3036,6 +3042,11 @@
       return localStorage.getItem('rm_dg_auto_start') === '1';
     }
 
+    function getMvWaitSec() {
+      const val = parseFloat(localStorage.getItem('rm_mv_wait_sec'));
+      return (!isNaN(val) && val >= 2 && val <= 60) ? val : 7;
+    }
+
     function populateSettingsModal() {
       const dlEl = document.getElementById('setDownloadFolder');
       const dgEl = document.getElementById('setDgApiKey');
@@ -3043,6 +3054,8 @@
       if (dlEl) dlEl.value = getDownloadFolder();
       if (dgEl) dgEl.value = getDgApiKey();
       if (autoEl) autoEl.checked = getDgAutoStart();
+      const mvEl = document.getElementById('setMvWaitSec');
+      if (mvEl) mvEl.value = String(getMvWaitSec());
     }
 
     function saveUserSettings() {
@@ -3053,6 +3066,9 @@
       if (dgVal) localStorage.setItem('rm_dg_api_key', dgVal);
       else localStorage.removeItem('rm_dg_api_key');
       localStorage.setItem('rm_dg_auto_start', autoVal ? '1' : '0');
+      const mvWaitRaw = parseFloat(document.getElementById('setMvWaitSec')?.value);
+      const mvWaitVal = (!isNaN(mvWaitRaw) && mvWaitRaw >= 2 && mvWaitRaw <= 60) ? mvWaitRaw : 7;
+      localStorage.setItem('rm_mv_wait_sec', String(mvWaitVal));
 
       sendCmd('setCaptionConfig', JSON.stringify({ apiKey: dgVal, autoStart: autoVal }));
       closeModals();
@@ -3566,10 +3582,12 @@
         await wait(1200);
         sendCmd('stopAudio', '');
 
-const elapsed = Date.now() - startTs;
-        const remainBeforeSync = Math.max(0, 5600 - elapsed);
+        const mvWaitSec = getMvWaitSec();
+        const mvWaitMs = Math.round(mvWaitSec * 1000);
+        const elapsed = Date.now() - startTs;
+        const remainBeforeSync = Math.max(0, mvWaitMs - 1500 - elapsed);
         if (remainBeforeSync > 0) {
-          showToast('3/4 ⏳ Waiting for MV tool (7s)...');
+          showToast(`3/4 ⏳ Waiting for MV tool (${mvWaitSec}s)...`);
           await wait(remainBeforeSync);
         }
         sendCmd('refreshMV', '');
