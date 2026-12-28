@@ -3566,7 +3566,7 @@
         await wait(1200);
         sendCmd('stopAudio', '');
 
-        const elapsed = Date.now() - startTs;
+const elapsed = Date.now() - startTs;
         const remainBeforeSync = Math.max(0, 5600 - elapsed);
         if (remainBeforeSync > 0) {
           showToast('3/4 ⏳ Waiting for MV tool (7s)...');
