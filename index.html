@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v37-configurable-mv-wait -->
+<!-- dialer-remote-v39-caption-clear-on-new-call -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -897,8 +897,11 @@
     }
     .cap-feed {
       margin-top: 8px;
-      max-height: 140px;
+      min-height: 44px;
+      max-height: 180px;
       overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
       padding: 9px 11px;
       border-radius: var(--radius-sm);
       background: rgba(9, 13, 22, 0.92);
@@ -1825,7 +1828,7 @@
       }
       .cap-feed {
         margin-top: 7px;
-        max-height: 110px;
+        max-height: 140px;
         padding: 8px 10px;
         font-size: 13px;
         line-height: 1.45;
@@ -3117,6 +3120,7 @@
     function renderCaptionFeed() {
       const feed = document.getElementById('capFeed');
       if (!feed) return;
+      const wasNearBottom = (feed.scrollHeight - feed.scrollTop - feed.clientHeight) < 40;
       if (!capFinalLines.length && !capInterimText) {
         feed.innerHTML = '<span style="color:var(--text-dim);">Listening for speech...</span>';
         return;
@@ -3124,8 +3128,9 @@
       const finalsHtml = capFinalLines.map(line => `<div>${escapeHtml(line)}</div>`).join('');
       const interimHtml = capInterimText ? `<div class="cap-interim">${escapeHtml(capInterimText)}</div>` : '';
       feed.innerHTML = finalsHtml + interimHtml;
-      feed.scrollTop = feed.scrollHeight;
-
+      if (wasNearBottom) {
+        feed.scrollTop = feed.scrollHeight;
+      }
     }
 
 
@@ -3144,7 +3149,7 @@
           const lastLine = capFinalLines.length ? capFinalLines[capFinalLines.length - 1] : '';
           if (cleanText && cleanText !== lastLine) {
             capFinalLines.push(cleanText);
-            if (capFinalLines.length > 40) capFinalLines.shift();
+            // Keep full conversation history for scrolling
           }
           capInterimText = '';
         } else {
@@ -3204,13 +3209,16 @@
     }
 
     function updateCallUI(active, ts, startedAt) {
+      const wasActive = callActive;
+      const prevStartTs = callStartTs;
       callActive = !!active;
       const card = document.getElementById('profileCard');
       const badge = document.getElementById('callBadge');
       const timerEl = document.getElementById('callTimer');
 
       if (callActive) {
-        if (!callStartTs) {
+        const isNewCallTs = !!(startedAt && prevStartTs && Math.abs(startedAt - prevStartTs) > 5000);
+        if (!wasActive || !prevStartTs || isNewCallTs) {
           capFinalLines = [];
           capInterimText = '';
           renderCaptionFeed();
@@ -4052,6 +4060,9 @@
                 if (notesEl) notesEl.value = '';
                 if (stEl) stEl.textContent = 'Ready';
                 currentMv = null;
+                capFinalLines = [];
+                capInterimText = '';
+                renderCaptionFeed();
                           document.querySelectorAll('.disp-btn.sent').forEach(b => {
                   b.classList.remove('sent');
                 });
