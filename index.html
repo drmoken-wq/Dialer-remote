@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- dialer-remote-v39-caption-clear-on-new-call -->
+<!-- dialer-remote-v40-notes-autogrow-scroll -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -1376,6 +1376,27 @@
       line-height: 1.35;
     }
     .ulc-strip-input::placeholder { color: var(--text-dim); }
+    .ulc-strip-textarea {
+      flex: 1;
+      min-width: 0;
+      min-height: 22px;
+      max-height: 130px;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.4;
+      resize: none;
+      overflow-y: hidden;
+      padding: 0;
+      margin: 0;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    .ulc-strip-textarea::placeholder { color: var(--text-dim); }
 
     /* ===== SMART FLOATING DISPOSITIONS MENU (COMPACT FAB ICON) ===== */
     .disp-trigger-wrap {
@@ -2078,7 +2099,7 @@
             <!-- Row 4: Inline Notes Strip -->
             <div class="ulc-strip notes-strip">
               <span style="flex-shrink:0;font-weight:700;color:#cbd5e1;">📝 Notes:</span>
-              <input id="callNotesInput" class="ulc-strip-input" type="text" placeholder="Enter your notes here..." oninput="onCallNotesInput(this.value)" />
+              <textarea id="callNotesInput" class="ulc-strip-textarea" rows="1" placeholder="Enter your notes here..." oninput="onCallNotesInput(this.value)"></textarea>
               <span id="notesSyncState" style="font-size:11px;color:var(--text-dim);flex-shrink:0;">Ready</span>
             </div>
 
@@ -3629,7 +3650,22 @@
 
     let notesTimer = null;
     let lastLeadKey = '';
+    function autoResizeNotes(el) {
+      if (!el) return;
+      const maxH = 130;
+      el.style.height = 'auto';
+      if (el.scrollHeight > maxH) {
+        el.style.height = maxH + 'px';
+        el.style.overflowY = 'auto';
+      } else {
+        el.style.height = el.scrollHeight + 'px';
+        el.style.overflowY = 'hidden';
+      }
+    }
+
     function onCallNotesInput(val) {
+      const el = document.getElementById('callNotesInput');
+      autoResizeNotes(el);
       const st = document.getElementById('notesSyncState');
       if (st) st.textContent = 'Syncing...';
       clearTimeout(notesTimer);
@@ -4057,7 +4093,7 @@
                 lastLeadKey = newKey;
                 const notesEl = document.getElementById('callNotesInput');
                 const stEl = document.getElementById('notesSyncState');
-                if (notesEl) notesEl.value = '';
+                if (notesEl) { notesEl.value = ''; autoResizeNotes(notesEl); }
                 if (stEl) stEl.textContent = 'Ready';
                 currentMv = null;
                 capFinalLines = [];
